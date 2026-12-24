@@ -46,7 +46,8 @@ deeplPlan: $('deeplPlan').value === 'pro' ? 'pro' : 'free',
 llmBaseUrl: $('llmBaseUrl').value.trim(),
 llmModel: $('llmModel').value.trim(),
 llmApiKey: $('llmApiKey').value.trim(),
-glossary: $('glossary').value
+glossary: $('glossary').value,
+transColor: QY.normalizeColor($('transColor').value) || '#000000'
 };
 }
 function renderSites() {
@@ -90,6 +91,11 @@ $('saveStatus').textContent = '';
 }
 async function onSave() {
 const draft = collectDraft();
+const rawColor = $('transColor').value.trim();
+if (rawColor && !QY.normalizeColor(rawColor)) {
+flashStatus('颜色格式应为 #RRGGBB');
+return;
+}
 if (draft.engine === 'llm' && draft.llmBaseUrl) {
 const origin = originPattern(draft.llmBaseUrl);
 if (origin) {
@@ -146,6 +152,17 @@ setSwitch('autoTranslateAll', !getSwitch('autoTranslateAll'));
 });
 $('saveBtn').addEventListener('click', onSave);
 $('testBtn').addEventListener('click', onTest);
+$('transColorPicker').addEventListener('input', () => {
+$('transColor').value = $('transColorPicker').value;
+});
+$('transColor').addEventListener('input', () => {
+const color = QY.normalizeColor($('transColor').value);
+if (color) $('transColorPicker').value = color;
+});
+$('transColorAuto').addEventListener('click', () => {
+$('transColor').value = '#000000';
+$('transColorPicker').value = '#000000';
+});
 }
 async function init() {
 settings = await QY.getSettings();
@@ -162,6 +179,9 @@ $('llmBaseUrl').value = settings.llmBaseUrl || '';
 $('llmModel').value = settings.llmModel || '';
 $('llmApiKey').value = settings.llmApiKey || '';
 $('glossary').value = settings.glossary || '';
+const transColor = QY.normalizeColor(settings.transColor) || '#000000';
+$('transColor').value = transColor;
+$('transColorPicker').value = transColor;
 autoSites = Array.isArray(settings.autoSites) ? settings.autoSites.slice() : [];
 syncEngineFields();
 renderSites();

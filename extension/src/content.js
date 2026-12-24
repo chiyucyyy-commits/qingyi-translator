@@ -3,7 +3,7 @@ if (window.__QINGYI_LOADED__) return;
 window.__QINGYI_LOADED__ = true;
 const QY = globalThis.QY;
 if (!QY) return;
-const { getSettings, isMostlyChinese, normalizeSpace } = QY;
+const { getSettings, isMostlyChinese, normalizeSpace, normalizeColor } = QY;
 const EXCLUDED_SELECTOR = 'script,style,noscript,template,code,pre,kbd,samp,textarea,select,option,svg,canvas,math,iframe,object,embed,video,audio,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"],[translate="no"],.notranslate,[aria-hidden="true"],[data-qy]';
 const EXCLUDE_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'CODE', 'PRE', 'KBD', 'SAMP', 'TEXTAREA', 'SELECT', 'OPTION', 'SVG', 'CANVAS', 'MATH', 'IFRAME', 'OBJECT', 'EMBED', 'VIDEO', 'AUDIO', 'MAP', 'AREA', 'BR']);
 const INTERACTIVE_TAGS = new Set(['BUTTON', 'SUMMARY', 'LABEL', 'LEGEND', 'A']);
@@ -15,6 +15,7 @@ const state = {
 settings: null,
 mode: 'bilingual',
 targetLang: 'zh-CN',
+transColor: '#000000',
 translating: false,
 translated: false,
 session: 0,
@@ -80,7 +81,23 @@ const cs = getComputedStyle(el);
 if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse') return false;
 if (parseFloat(cs.opacity) === 0) return false;
 const rect = el.getBoundingClientRect();
-return rect.width > 0 || rect.height > 0;
+return Math.max(rect.width, rect.height) > 1;
+}
+function isCompactUnit(el) {
+const text = normalizeSpace(el.textContent || '');
+if (!text || text.length > 28) return false;
+const tag = el.tagName;
+const role = (el.getAttribute('role') || '').toLowerCase();
+if (INTERACTIVE_TAGS.has(tag) || role === 'button' || role === 'tab' || role === 'menuitem' || role === 'link') return true;
+const cs = getComputedStyle(el);
+if (cs.whiteSpace === 'nowrap') return true;
+const rect = el.getBoundingClientRect();
+if (rect.width < 120 && text.length <= 12) return true;
+const parent = el.parentElement;
+if (!parent || /^H[1-6]$/.test(tag)) return false;
+const pcs = getComputedStyle(parent);
+if ((pcs.display === 'flex' || pcs.display === 'inline-flex' || pcs.display === 'grid' || pcs.display === 'inline-grid') && rect.width < 180) return true;
+return false;
 }
 function isCandidate(el) {
 const tag = el.tagName;
@@ -316,7 +333,7 @@ else if (elOk) {
 state.unitMap.delete(unit.el);
 state.pendingSet.delete(unit.el);
 unit.el.removeAttribute('data-qy-unit');
-unit.el.classList.remove('qy-only', 'qy-flex', 'qy-grid');
+unit.el.classList.remove('qy-only', 'qy-flex', 'qy-grid', 'qy-compact');
 if (!transOk) unwrapDirect(unit.el);
 } else {
 state.unitMap.delete(unit.el);
@@ -394,6 +411,18 @@ if (solid(rgb)) dark = luminance(rgb) < 0.5;
 }
 return dark;
 }
+function transColorSetting() {
+return normalizeColor(state.transColor) || '#000000';
+}
+function pageColor() {
+const custom = transColorSetting();
+if (custom === '#000000') return detectDarkPage() ? '#e6edf3' : '#000000';
+return custom;
+}
+function pageStyleText() {
+const color = pageColor();
+return '[data-qy-unit] > .qy-trans{display:block;margin-top:.28em;color:' + color + ';font-family:inherit;font-size:inherit;font-weight:inherit;font-style:normal;line-height:inherit;letter-spacing:inherit;text-align:inherit;text-indent:0;white-space:normal;word-break:normal;overflow-wrap:break-word;text-wrap:pretty;opacity:.96;}[data-qy-unit].qy-compact > .qy-trans{display:inline;margin:0 0 0 .35em;font-size:.94em;line-height:inherit;white-space:nowrap;text-wrap:normal;vertical-align:baseline;opacity:.94;}[data-qy-unit].qy-flex{flex-wrap:wrap!important;}[data-qy-unit].qy-flex > .qy-trans{flex:0 0 100%;width:100%;}[data-qy-unit].qy-grid > .qy-trans{grid-column:1 / -1;}';
+}
 function ensurePageStyle() {
 if (!pageStyleEl || !pageStyleEl.isConnected) {
 pageStyleEl = document.createElement('style');
@@ -401,8 +430,17 @@ pageStyleEl.id = 'qy-page-style';
 pageStyleEl.setAttribute('data-qy', 'style');
 (document.head || document.documentElement).appendChild(pageStyleEl);
 }
-const color = detectDarkPage() ? '#8ab4ff' : '#1d4ed8';
-pageStyleEl.textContent = '[data-qy-unit] > .qy-trans{display:block;margin-top:.3em;color:' + color + ';font-family:inherit;font-size:inherit;font-weight:inherit;font-style:normal;line-height:inherit;letter-spacing:inherit;text-align:inherit;text-indent:0;white-space:normal;word-break:normal;overflow-wrap:break-word;opacity:.96;}[data-qy-unit].qy-flex{flex-wrap:wrap!important;}[data-qy-unit].qy-flex > .qy-trans{flex:0 0 100%;width:100%;}[data-qy-unit].qy-grid > .qy-trans{grid-column:1 / -1;}';
+pageStyleEl.textContent = pageStyleText();
+}
+function applyTransColor() {
+if (pageStyleEl) pageStyleEl.textContent = pageStyleText();
+const custom = transColorSetting();
+for (const unit of state.units) {
+if (!unit.transEl || !unit.transEl.isConnected) continue;
+const color = custom === '#000000' ? pickUnitColor(unit.el) : custom;
+if (color) unit.transEl.style.color = color;
+else unit.transEl.style.removeProperty('color');
+}
 }
 function removePageStyle() {
 if (pageStyleEl && pageStyleEl.parentNode) pageStyleEl.parentNode.removeChild(pageStyleEl);
@@ -466,6 +504,14 @@ return parts;
 function luminance(rgb) {
 return (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
 }
+function ancestorBackground(el) {
+let node = el.parentElement;
+for (let i = 0; node && i < 16; i += 1, node = node.parentElement) {
+const bg = parseRgb(getComputedStyle(node).backgroundColor);
+if (bg && (bg.length < 4 || bg[3] > 0.35)) return luminance(bg);
+}
+return null;
+}
 function pickUnitColor(el) {
 try {
 const cs = getComputedStyle(el);
@@ -473,7 +519,12 @@ const bg = parseRgb(cs.backgroundColor);
 if (bg && (bg.length < 4 || bg[3] > 0.35)) {
 const lum = luminance(bg);
 if (lum < 0.45) return '#9ec5ff';
-if (lum > 0.6) return '#1d4ed8';
+if (lum > 0.6) return detectDarkPage() ? '#000000' : '';
+}
+const ancestorLum = ancestorBackground(el);
+if (ancestorLum !== null) {
+if (ancestorLum < 0.45) return detectDarkPage() ? '#8ab4ff' : '#9ec5ff';
+if (ancestorLum > 0.6) return detectDarkPage() ? '#000000' : '';
 }
 const fg = parseRgb(cs.color);
 if (fg && luminance(fg) > 0.65 && detectDarkPage()) return '#8ab4ff';
@@ -493,11 +544,16 @@ trans.setAttribute('data-qy', 'trans');
 trans.setAttribute('translate', 'no');
 trans.setAttribute('lang', state.targetLang === 'zh-TW' ? 'zh-Hant' : 'zh-CN');
 trans.textContent = clean;
-const unitColor = pickUnitColor(el);
+const custom = transColorSetting();
+const unitColor = custom === '#000000' ? pickUnitColor(el) : custom;
 if (unitColor) trans.style.color = unitColor;
+const compact = isCompactUnit(el);
+if (compact) el.classList.add('qy-compact');
+else {
 const display = getComputedStyle(el).display;
 if (display === 'flex' || display === 'inline-flex') el.classList.add('qy-flex');
 else if (display === 'grid' || display === 'inline-grid') el.classList.add('qy-grid');
+}
 el.appendChild(trans);
 unit.transEl = trans;
 unit.origNodes = Array.from(el.childNodes).filter((n) => n !== trans);
@@ -648,7 +704,7 @@ sendBadge('译');
 if (state.progress.failed > 0) {
 showToast('已翻译 ' + state.progress.done + ' 段，' + state.progress.failed + ' 段失败', { variant: 'done', action: '还原', duration: 7000 });
 } else if (state.pending.length) {
-showToast('已翻译 ' + state.progress.done + ' / ' + state.progress.total + ' 段 · 滚动继续翻译', { variant: 'done', action: '还原', duration: 6000 });
+showToast('已翻译 ' + state.progress.done + ' / ' + state.progress.total + ' 段', { variant: 'done', action: '还原', duration: 6000 });
 } else {
 showToast('已翻译 ' + state.progress.done + ' 段', { variant: 'done', action: '还原', duration: 5000 });
 }
@@ -697,7 +753,7 @@ scheduleRescan(180);
 if (state.progress.failed > 0 && state.progress.done > 0) {
 showToast('已翻译 ' + state.progress.done + ' 段，' + state.progress.failed + ' 段失败', { variant: 'done', action: '还原', duration: 6000 });
 } else if (state.pending.length) {
-showToast('已翻译 ' + state.progress.done + ' / ' + state.progress.total + ' 段 · 滚动继续翻译', { variant: 'done', action: '还原', duration: 4500 });
+showToast('已翻译 ' + state.progress.done + ' / ' + state.progress.total + ' 段', { variant: 'done', action: '还原', duration: 4500 });
 } else if (state.progress.done > 0) {
 showToast('已翻译 ' + state.progress.done + ' 段', { variant: 'done', action: '还原', duration: 3500 });
 }
@@ -741,7 +797,7 @@ scheduleRescan(180);
 if (state.progress.failed > 0 && state.progress.done > 0) {
 showToast('已翻译 ' + state.progress.done + ' 段，' + state.progress.failed + ' 段失败', { variant: 'done', action: '还原', duration: 6000 });
 } else if (state.pending.length) {
-showToast('已翻译 ' + state.progress.done + ' / ' + state.progress.total + ' 段 · 滚动继续翻译', { variant: 'done', action: '还原', duration: 4500 });
+showToast('已翻译 ' + state.progress.done + ' / ' + state.progress.total + ' 段', { variant: 'done', action: '还原', duration: 4500 });
 } else {
 showToast('已翻译 ' + state.progress.done + ' 段', { variant: 'done', action: '还原', duration: 3500 });
 }
@@ -847,7 +903,7 @@ if (el && el.isConnected) {
 for (const node of origNodes || []) {
 if (node.parentNode !== el) el.appendChild(node);
 }
-el.classList.remove('qy-only', 'qy-flex', 'qy-grid');
+el.classList.remove('qy-only', 'qy-flex', 'qy-grid', 'qy-compact');
 el.removeAttribute('data-qy-unit');
 unwrapDirect(el);
 }
@@ -878,6 +934,7 @@ translating: state.translating,
 translated: state.translated,
 mode: state.mode,
 targetLang: state.targetLang,
+transColor: state.transColor,
 progress: Object.assign({}, state.progress),
 pageInfo: state.pageInfo,
 error: state.error || '',
@@ -1042,6 +1099,11 @@ getSettings().then((settings) => {
 const prev = state.settings || {};
 state.settings = settings;
 if (settings.mode !== prev.mode) setMode(settings.mode === 'only' ? 'only' : 'bilingual');
+const nextColor = normalizeColor(settings.transColor) || '#000000';
+if (nextColor !== (normalizeColor(prev.transColor) || '#000000') || nextColor !== state.transColor) {
+state.transColor = nextColor;
+applyTransColor();
+}
 if (settings.targetLang !== prev.targetLang) {
 const wasActive = state.translating || state.translated;
 state.targetLang = settings.targetLang === 'zh-TW' ? 'zh-TW' : 'zh-CN';
@@ -1095,6 +1157,7 @@ async function init() {
 state.settings = await getSettings();
 state.mode = state.settings.mode === 'only' ? 'only' : 'bilingual';
 state.targetLang = state.settings.targetLang === 'zh-TW' ? 'zh-TW' : 'zh-CN';
+state.transColor = normalizeColor(state.settings.transColor) || '#000000';
 chrome.storage.onChanged.addListener(onStorageChanged);
 initSelection();
 window.addEventListener('scroll', scheduleDeferredFlush, { passive: true, capture: true });

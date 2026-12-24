@@ -4,7 +4,7 @@
 
 把外语网页译成中文：保留原文做双语对照，也可以切换为仅译文；支持划词翻译、视口懒加载、SPA 动态追译、术语表与一键还原。默认免费通道开箱即用，也可接入 DeepL 或自己的 OpenAI 兼容模型。
 
-`Manifest V3` · `约 91 KiB` · `无广告 / 无账号 / 无统计` · `MIT`
+`Manifest V3` · `约 96 KiB` · `无广告 / 无账号 / 无统计` · `MIT`
 
 ![轻译：英文网页双语对照效果](docs/images/01-bilingual.webp)
 
@@ -12,7 +12,7 @@
 
 ### 从 Releases 安装（推荐）
 
-1. 打开 [Releases](https://github.com/chiyucyyy-commits/qingyi-translator/releases/latest)，下载最新的 `qingyi-extension-v1.0.2.zip`。
+1. 打开 [Releases](https://github.com/chiyucyyy-commits/qingyi-translator/releases/latest)，下载最新的 `qingyi-extension-v1.0.3.zip`。
 2. 解压压缩包，得到 `extension` 文件夹。
 3. Chrome 打开 `chrome://extensions`；Edge 打开 `edge://extensions`。
 4. 打开右上角「开发者模式」。
@@ -30,7 +30,8 @@
 - **动态内容追译**：滚动加载、点击展开、局部路由（如 GitHub Turbo）、隐藏步骤切换与整页 `body` 替换后的新内容会自动补译。
 - **快捷键**：`Alt+Q` 切换当前页翻译 / 还原。
 - **术语表与站点自动翻译**：每行 `原文=译文` 固定译法；可为指定网站开启自动翻译。
-- **深浅色自适应**：根据页面配色调整译文颜色，深色页面不刺眼。
+- **译文颜色自定义**：默认黑色，可在设置页用颜色选择器或 `#RRGGBB` 自定义，点「默认」恢复；深色按钮与暗色页自动改用浅色，避免看不清。
+- **更干净的排版**：按钮、导航、标签、徽章等窄控件使用单行内联译文，不再被挤成竖向逐字换行；正文段落保持块级对照，页面更接近原文排版。
 
 ## 效果截图
 

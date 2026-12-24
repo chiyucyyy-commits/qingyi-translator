@@ -6,6 +6,7 @@ engine: 'google',
 autoTranslateAll: false,
 autoSites: [],
 glossary: '',
+transColor: '#000000',
 deeplApiKey: '',
 deeplPlan: 'free',
 llmBaseUrl: 'https://api.deepseek.com/v1',
@@ -68,6 +69,12 @@ return han / letters >= 0.45;
 function normalizeSpace(text) {
 return String(text || '').replace(/\s+/g, ' ').trim();
 }
+function normalizeColor(value) {
+const raw = String(value || '').trim();
+if (/^#[0-9a-f]{3}$/i.test(raw)) return ('#' + raw[1] + raw[1] + raw[2] + raw[2] + raw[3] + raw[3]).toLowerCase();
+if (/^#[0-9a-f]{6}$/i.test(raw)) return raw.toLowerCase();
+return '';
+}
 function languageLabel(code) {
 if (!code) return '未知语言';
 const key = String(code);
@@ -87,6 +94,7 @@ getSettings: getSettings,
 saveSettings: saveSettings,
 isMostlyChinese: isMostlyChinese,
 normalizeSpace: normalizeSpace,
+normalizeColor: normalizeColor,
 languageLabel: languageLabel,
 engineLabel: engineLabel
 };

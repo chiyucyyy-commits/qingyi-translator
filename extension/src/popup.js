@@ -83,7 +83,7 @@ return;
 if (pageState.translated) {
 dot.className = 'dot done';
 const pending = pageState.pendingCount || 0;
-text.textContent = (pending > 0 ? '已翻译 ' + p.done + ' / ' + p.total + ' 段，滚动继续' : '已翻译 ' + p.done + ' 段') + (info.name ? ' · ' + info.name : '');
+text.textContent = pending > 0 ? '已翻译 ' + p.done + ' / ' + p.total + ' 段' : '已翻译 ' + p.done + ' 段';
 action.textContent = '还原原文';
 action.disabled = false;
 action.dataset.action = 'restore';
