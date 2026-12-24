@@ -184,7 +184,27 @@ if (!el.textContent || !hasLetters(el.textContent)) continue;
 const inlineLink = el.tagName === 'A' && getComputedStyle(el).display === 'inline';
 if (!isCandidate(el) && !(inlineLink && inlineLinkNeedsOwnUnit(el))) continue;
 if (!isVisible(el)) continue;
-if (hasBlockChild(el)) continue;
+if (hasBlockChild(el)) {
+const directNodes = [];
+for (const node of el.childNodes) {
+if (node.nodeType === Node.TEXT_NODE && hasLetters(node.nodeValue || '')) directNodes.push(node);
+}
+if (!directNodes.length) continue;
+if (!shouldTranslate(normalizeSpace(directNodes.map((node) => node.nodeValue || '').join(' ')))) continue;
+const wrap = document.createElement('span');
+wrap.setAttribute('data-qy-direct', '');
+el.insertBefore(wrap, directNodes[0]);
+directNodes.forEach((node) => wrap.appendChild(node));
+const directData = extractUnit(wrap);
+if (!shouldTranslate(directData.text)) {
+while (wrap.firstChild) el.insertBefore(wrap.firstChild, wrap);
+wrap.remove();
+continue;
+}
+chosen.add(wrap);
+result.push({ el: wrap, text: directData.text, placeholders: directData.placeholders, transEl: null, origNodes: null });
+continue;
+}
 const data = extractUnit(el);
 if (!shouldTranslate(data.text)) continue;
 chosen.add(el);
@@ -272,6 +292,14 @@ pendingObserver = null;
 state.pending = [];
 state.pendingSet = new WeakSet();
 }
+function unwrapDirect(el) {
+if (!el || !el.hasAttribute || !el.hasAttribute('data-qy-direct')) return;
+const parent = el.parentNode;
+if (parent) {
+while (el.firstChild) parent.insertBefore(el.firstChild, el);
+}
+el.remove();
+}
 function pruneUnits(resetAll) {
 if (resetAll) {
 state.units = [];
@@ -285,8 +313,13 @@ const elOk = unit.el && unit.el.isConnected;
 const transOk = unit.transEl && unit.transEl.isConnected;
 if (elOk && transOk) live.push(unit);
 else if (elOk) {
+state.unitMap.delete(unit.el);
+state.pendingSet.delete(unit.el);
 unit.el.removeAttribute('data-qy-unit');
 unit.el.classList.remove('qy-only', 'qy-flex', 'qy-grid');
+if (!transOk) unwrapDirect(unit.el);
+} else {
+state.unitMap.delete(unit.el);
 }
 });
 state.units = live;
@@ -309,10 +342,10 @@ flushDeferred();
 }, 24);
 }
 async function getPageInfo() {
-const sample = normalizeSpace(((document.body && document.body.innerText) || '').slice(0, 1600));
-const langAttr = (document.documentElement.getAttribute('lang') || '').trim();
+const bodyText = (document.body && document.body.innerText) || '';
+const sample = normalizeSpace(bodyText.slice(0, 2400));
+const langAttr = (document.documentElement.getAttribute('lang') || '').trim().toLowerCase();
 let code = '';
-let name = '';
 try {
 const detected = await new Promise((resolve) => {
 if (!chrome.i18n || !chrome.i18n.detectLanguage) {
@@ -323,39 +356,32 @@ chrome.i18n.detectLanguage(sample, (result) => resolve(result));
 });
 if (detected && Array.isArray(detected.languages) && detected.languages.length) {
 const top = detected.languages.find((item) => item.language && item.language !== 'und') || detected.languages[0];
-if (top && top.language) {
-code = top.language;
-name = QY.languageLabel(code);
-}
+if (top && top.language) code = top.language;
 }
 } catch (e) {
 }
 const kana = (sample.match(/[\u3040-\u30FF]/g) || []).length;
 const hangul = (sample.match(/[\uAC00-\uD7AF]/g) || []).length;
-if (kana > 8) {
-code = 'ja';
-name = QY.languageLabel('ja');
-} else if (hangul > 8) {
-code = 'ko';
-name = QY.languageLabel('ko');
-}
-const mostlyHan = !!sample && isMostlyChinese(sample) && kana === 0 && hangul === 0;
+const han = (sample.match(/[\u3400-\u9FFF]/g) || []).length;
+const latin = (sample.match(/[A-Za-z]/g) || []).length;
+const hanShare = han / Math.max(1, han + latin);
+const zhAttr = langAttr.startsWith('zh');
 let isChinese = false;
-if (mostlyHan) {
-isChinese = true;
-code = code && code.toLowerCase().startsWith('zh') ? code : 'zh-CN';
-name = QY.languageLabel(code);
-} else if (!code && langAttr) {
-code = langAttr;
-name = QY.languageLabel(code);
-isChinese = code.toLowerCase().startsWith('zh');
+if (kana > 8) code = 'ja';
+else if (hangul > 8) code = 'ko';
+else if (han > 0 && kana === 0 && hangul === 0) {
+if (zhAttr) isChinese = han >= 10 && QY.isMostlyChinese(sample);
+else if (!langAttr || langAttr === 'und') isChinese = han >= 20 && hanShare >= 0.65;
+else isChinese = han >= 80 && hanShare >= 0.8;
 }
-if (!code) {
-code = 'und';
-name = '外文';
+if (isChinese) {
+if (!code || !code.toLowerCase().startsWith('zh')) code = langAttr && zhAttr ? langAttr : 'zh-CN';
+} else if (!code || code.toLowerCase().startsWith('zh') || code === 'und') {
+if (langAttr && langAttr !== 'und' && !zhAttr) code = langAttr;
+else if (latin >= 20 || !langAttr) code = 'en';
 }
-if (!isChinese) isChinese = code.toLowerCase().startsWith('zh');
-return { code, name, isChinese };
+if (!code) code = 'und';
+return { code, name: QY.languageLabel(code), isChinese };
 }
 function detectDarkPage() {
 let dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -602,6 +628,7 @@ sendBadge('…');
 const tTrans = performance.now();
 state.timing.translateMs = 0;
 state.timing.totalMs = 0;
+startObserver();
 await runTranslation(split.immediate, session, { silent: false });
 if (session !== state.session) return;
 state.timing.translateMs = Math.round(performance.now() - tTrans);
@@ -721,10 +748,13 @@ showToast('已翻译 ' + state.progress.done + ' 段', { variant: 'done', action
 if (state.pending.some((unit) => unit.el && unit.el.isConnected && isInViewportZone(unit.el))) scheduleDeferredFlush();
 }
 function startObserver() {
-if (state.observer) return;
+if (state.observer) {
+state.observedBody = document.body;
+return;
+}
 state.observedBody = document.body;
 state.observer = new MutationObserver((records) => {
-if (!state.translated) return;
+if (!state.translated && !state.translating) return;
 let hasNew = false;
 if (document.body !== state.observedBody) {
 state.observedBody = document.body;
@@ -735,9 +765,24 @@ hasNew = true;
 }
 if (!hasNew) {
 for (const rec of records) {
+if (rec.type === 'attributes') {
+const target = rec.target;
+if (!(target instanceof Element)) continue;
+if (target.hasAttribute('data-qy') || target.closest('[data-qy-unit],[data-qy]')) continue;
+if (!target.textContent || !hasLetters(target.textContent)) continue;
+hasNew = true;
+break;
+}
 if (rec.type !== 'childList' || !rec.addedNodes.length) continue;
 for (const node of rec.addedNodes) {
-if (node.nodeType !== 1) continue;
+if (node.nodeType === Node.TEXT_NODE) {
+if (!hasLetters(node.nodeValue || '')) continue;
+const parent = node.parentElement;
+if (parent && (parent.hasAttribute('data-qy') || parent.closest('[data-qy-unit],[data-qy]'))) continue;
+hasNew = true;
+break;
+}
+if (node.nodeType !== Node.ELEMENT_NODE) continue;
 if (node.hasAttribute('data-qy') || (node.closest && node.closest('[data-qy]'))) continue;
 if (node.closest && node.closest('[data-qy-unit]')) continue;
 if (!node.textContent || !hasLetters(node.textContent)) continue;
@@ -752,9 +797,9 @@ if (state.translating) {
 state.pendingScan = true;
 return;
 }
-scheduleRescan(450);
+scheduleRescan(300);
 });
-state.observer.observe(document.documentElement, { childList: true, subtree: true });
+state.observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'style', 'class', 'aria-hidden', 'open'] });
 }
 function stopObserver() {
 if (state.observer) {
@@ -804,8 +849,10 @@ if (node.parentNode !== el) el.appendChild(node);
 }
 el.classList.remove('qy-only', 'qy-flex', 'qy-grid');
 el.removeAttribute('data-qy-unit');
+unwrapDirect(el);
 }
 }
+document.querySelectorAll('[data-qy-direct]').forEach(unwrapDirect);
 state.units = [];
 state.unitMap = new WeakMap();
 state.pending = [];

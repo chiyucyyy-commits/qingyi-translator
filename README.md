@@ -4,7 +4,7 @@
 
 把外语网页译成中文：保留原文做双语对照，也可以切换为仅译文；支持划词翻译、视口懒加载、SPA 动态追译、术语表与一键还原。默认免费通道开箱即用，也可接入 DeepL 或自己的 OpenAI 兼容模型。
 
-`Manifest V3` · `约 97 KiB` · `无广告 / 无账号 / 无统计` · `MIT`
+`Manifest V3` · `约 91 KiB` · `无广告 / 无账号 / 无统计` · `MIT`
 
 ![轻译：英文网页双语对照效果](docs/images/01-bilingual.webp)
 
@@ -12,7 +12,7 @@
 
 ### 从 Releases 安装（推荐）
 
-1. 打开 [Releases](https://github.com/chiyucyyy-commits/qingyi-translator/releases/latest)，下载最新的 `qingyi-extension-v1.0.1.zip`。
+1. 打开 [Releases](https://github.com/chiyucyyy-commits/qingyi-translator/releases/latest)，下载最新的 `qingyi-extension-v1.0.2.zip`。
 2. 解压压缩包，得到 `extension` 文件夹。
 3. Chrome 打开 `chrome://extensions`；Edge 打开 `edge://extensions`。
 4. 打开右上角「开发者模式」。
@@ -27,7 +27,7 @@
 - **默认免费开箱即用**：Google 免费通道无需 Key；可切换 DeepL API 或任意 OpenAI 兼容接口（DeepSeek、OpenAI、Kimi、SiliconFlow、本地 Ollama 等）。
 - **划词翻译**：选中文字弹出中文译文气泡，可一键复制；不需要先点图标或按快捷键。
 - **视口懒加载**：长页面只先翻译当前视口附近，滚动到未译区域再继续，避免首屏一次性发出大量请求。
-- **动态内容追译**：滚动加载、点击展开、局部路由（如 GitHub Turbo）与整页 `body` 替换后的新内容会自动补译。
+- **动态内容追译**：滚动加载、点击展开、局部路由（如 GitHub Turbo）、隐藏步骤切换与整页 `body` 替换后的新内容会自动补译。
 - **快捷键**：`Alt+Q` 切换当前页翻译 / 还原。
 - **术语表与站点自动翻译**：每行 `原文=译文` 固定译法；可为指定网站开启自动翻译。
 - **深浅色自适应**：根据页面配色调整译文颜色，深色页面不刺眼。
