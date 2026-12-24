@@ -31,6 +31,7 @@ errorShown: false,
 pageInfo: null,
 observer: null,
 autoAttempted: false,
+toastDismissed: false,
 timing: { detectMs: 0, collectMs: 0, translateMs: 0, totalMs: 0 }
 };
 let domTimer = null;
@@ -87,14 +88,23 @@ function isCompactUnit(el) {
 const text = normalizeSpace(el.textContent || '');
 if (!text || text.length > 28) return false;
 const tag = el.tagName;
+if (/^H[1-6]$/.test(tag)) return false;
+const cs = getComputedStyle(el);
+if (cs.display.startsWith('table-')) return false;
 const role = (el.getAttribute('role') || '').toLowerCase();
 if (INTERACTIVE_TAGS.has(tag) || role === 'button' || role === 'tab' || role === 'menuitem' || role === 'link') return true;
-const cs = getComputedStyle(el);
 if (cs.whiteSpace === 'nowrap') return true;
 const rect = el.getBoundingClientRect();
 if (rect.width < 120 && text.length <= 12) return true;
+if (text.length <= 20 && el.querySelector('a, button, [role="button"], [role="link"]')) return true;
+let anc = el.parentElement;
+for (let i = 0; anc && i < 3; i += 1, anc = anc.parentElement) {
+const atag = anc.tagName;
+const arole = (anc.getAttribute('role') || '').toLowerCase();
+if (INTERACTIVE_TAGS.has(atag) || arole === 'button' || arole === 'tab' || arole === 'menuitem' || arole === 'link' || atag === 'NAV' || atag === 'HEADER' || atag === 'FOOTER' || atag === 'SUMMARY') return true;
+}
 const parent = el.parentElement;
-if (!parent || /^H[1-6]$/.test(tag)) return false;
+if (!parent) return false;
 const pcs = getComputedStyle(parent);
 if ((pcs.display === 'flex' || pcs.display === 'inline-flex' || pcs.display === 'grid' || pcs.display === 'inline-grid') && rect.width < 180) return true;
 return false;
@@ -333,7 +343,7 @@ else if (elOk) {
 state.unitMap.delete(unit.el);
 state.pendingSet.delete(unit.el);
 unit.el.removeAttribute('data-qy-unit');
-unit.el.classList.remove('qy-only', 'qy-flex', 'qy-grid', 'qy-compact');
+unit.el.classList.remove('qy-only', 'qy-flex', 'qy-grid', 'qy-compact', 'qy-compact-grid');
 if (!transOk) unwrapDirect(unit.el);
 } else {
 state.unitMap.delete(unit.el);
@@ -421,7 +431,7 @@ return custom;
 }
 function pageStyleText() {
 const color = pageColor();
-return '[data-qy-unit] > .qy-trans{display:block;margin-top:.28em;color:' + color + ';font-family:inherit;font-size:inherit;font-weight:inherit;font-style:normal;line-height:inherit;letter-spacing:inherit;text-align:inherit;text-indent:0;white-space:normal;word-break:normal;overflow-wrap:break-word;text-wrap:pretty;opacity:.96;}[data-qy-unit].qy-compact > .qy-trans{display:inline;margin:0 0 0 .35em;font-size:.94em;line-height:inherit;white-space:nowrap;text-wrap:normal;vertical-align:baseline;opacity:.94;}[data-qy-unit].qy-flex{flex-wrap:wrap!important;}[data-qy-unit].qy-flex > .qy-trans{flex:0 0 100%;width:100%;}[data-qy-unit].qy-grid > .qy-trans{grid-column:1 / -1;}';
+return '[data-qy-unit] > .qy-trans{display:block;margin-top:.28em;color:' + color + ';font-family:inherit;font-size:inherit;font-weight:inherit;font-style:normal;line-height:inherit;letter-spacing:inherit;text-align:inherit;text-indent:0;white-space:normal;word-break:normal;overflow-wrap:break-word;text-wrap:pretty;opacity:.96;}[data-qy-unit].qy-compact{flex-direction:row!important;flex-wrap:nowrap!important;align-items:center;}[data-qy-unit].qy-compact-grid{display:flex!important;}[data-qy-unit].qy-compact > .qy-trans{display:inline-block;flex:0 1 auto;min-width:0;max-width:100%;margin:0 0 0 .35em;font-size:.94em;line-height:inherit;white-space:nowrap;text-wrap:normal;vertical-align:baseline;opacity:.94;overflow:hidden;text-overflow:ellipsis;}[data-qy-unit].qy-flex{flex-wrap:wrap!important;}[data-qy-unit].qy-flex > .qy-trans{flex:0 0 100%;width:100%;}[data-qy-unit].qy-grid > .qy-trans{grid-column:1 / -1;}';
 }
 function ensurePageStyle() {
 if (!pageStyleEl || !pageStyleEl.isConnected) {
@@ -452,19 +462,26 @@ const host = document.createElement('div');
 host.setAttribute('data-qy', 'toast');
 host.style.cssText = 'position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:2147483647;pointer-events:none;';
 const root = host.attachShadow({ mode: 'open' });
-root.innerHTML = '<style>:host{all:initial}.pill{position:relative;display:flex;align-items:center;gap:8px;max-width:min(82vw,520px);padding:9px 14px;border-radius:999px;background:rgba(24,24,27,.94);color:#f9fafb;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.22);pointer-events:auto;overflow:hidden;box-sizing:border-box}.spinner{width:12px;height:12px;border:2px solid rgba(255,255,255,.28);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite;flex:none}@keyframes spin{to{transform:rotate(360deg)}}.txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.act{display:none;border:0;background:transparent;color:#93c5fd;font:inherit;cursor:pointer;padding:0 0 0 4px;flex:none}.act:hover{text-decoration:underline}.bar{position:absolute;left:14px;right:14px;bottom:0;height:2px;background:rgba(255,255,255,.12);display:none}.bar i{display:block;height:100%;width:0;background:#60a5fa;transition:width .2s ease}.pill.progress .bar{display:block}.pill.done .spinner{display:none}.pill.done .act{display:inline}.pill.error .spinner{display:none}</style><div class="pill" role="status" aria-live="polite"><span class="spinner"></span><span class="txt"></span><button class="act" type="button"></button><div class="bar"><i></i></div></div>';
+root.innerHTML = '<style>:host{all:initial}.pill{position:relative;display:flex;align-items:center;gap:8px;max-width:min(82vw,520px);padding:9px 10px 9px 14px;border-radius:999px;background:rgba(24,24,27,.94);color:#f9fafb;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.22);pointer-events:auto;overflow:hidden;box-sizing:border-box}.spinner{width:12px;height:12px;border:2px solid rgba(255,255,255,.28);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite;flex:none}@keyframes spin{to{transform:rotate(360deg)}}.txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.act{display:none;border:0;background:transparent;color:#93c5fd;font:inherit;cursor:pointer;padding:0 0 0 4px;flex:none}.act:hover{text-decoration:underline}.close{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:2px;padding:0;border:0;border-radius:50%;background:transparent;color:rgba(249,250,251,.72);font:16px/1 Arial,sans-serif;cursor:pointer;flex:none}.close:hover{background:rgba(255,255,255,.14);color:#fff}.bar{position:absolute;left:14px;right:14px;bottom:0;height:2px;background:rgba(255,255,255,.12);display:none}.bar i{display:block;height:100%;width:0;background:#60a5fa;transition:width .2s ease}.pill.progress .bar{display:block}.pill.done .spinner{display:none}.pill.done .act{display:inline}.pill.error .spinner{display:none}</style><div class="pill" role="status" aria-live="polite"><span class="spinner"></span><span class="txt"></span><button class="act" type="button"></button><button class="close" type="button" aria-label="隐藏提示" title="隐藏提示">×</button><div class="bar"><i></i></div></div>';
 document.documentElement.appendChild(host);
 const pill = root.querySelector('.pill');
 const txt = root.querySelector('.txt');
 const act = root.querySelector('.act');
+const close = root.querySelector('.close');
 const fill = root.querySelector('.bar i');
 const spinner = root.querySelector('.spinner');
 act.addEventListener('click', () => restoreAll());
-toast = { host, root, pill, txt, act, fill, spinner };
+close.addEventListener('click', (event) => {
+event.stopPropagation();
+state.toastDismissed = true;
+hideToast();
+});
+toast = { host, root, pill, txt, act, close, fill, spinner };
 return toast;
 }
 function showToast(text, opts) {
 const options = opts || {};
+if (state.toastDismissed) return;
 const t = ensureToast();
 if (toastHideTimer) clearTimeout(toastHideTimer);
 t.pill.className = 'pill' + (options.variant ? ' ' + options.variant : '');
@@ -548,8 +565,11 @@ const custom = transColorSetting();
 const unitColor = custom === '#000000' ? pickUnitColor(el) : custom;
 if (unitColor) trans.style.color = unitColor;
 const compact = isCompactUnit(el);
-if (compact) el.classList.add('qy-compact');
-else {
+if (compact) {
+el.classList.add('qy-compact');
+const display = getComputedStyle(el).display;
+if (display === 'grid' || display === 'inline-grid') el.classList.add('qy-compact-grid');
+} else {
 const display = getComputedStyle(el).display;
 if (display === 'flex' || display === 'inline-flex') el.classList.add('qy-flex');
 else if (display === 'grid' || display === 'inline-grid') el.classList.add('qy-grid');
@@ -651,6 +671,7 @@ await Promise.all(Array.from({ length: workerCount }, () => worker()));
 async function translatePage(opts) {
 const options = opts || {};
 if (state.translating || state.translated) return;
+state.toastDismissed = false;
 state.error = '';
 state.errorShown = false;
 const tStart = performance.now();
@@ -903,7 +924,7 @@ if (el && el.isConnected) {
 for (const node of origNodes || []) {
 if (node.parentNode !== el) el.appendChild(node);
 }
-el.classList.remove('qy-only', 'qy-flex', 'qy-grid', 'qy-compact');
+el.classList.remove('qy-only', 'qy-flex', 'qy-grid', 'qy-compact', 'qy-compact-grid');
 el.removeAttribute('data-qy-unit');
 unwrapDirect(el);
 }
@@ -935,6 +956,7 @@ translated: state.translated,
 mode: state.mode,
 targetLang: state.targetLang,
 transColor: state.transColor,
+toastDismissed: state.toastDismissed,
 progress: Object.assign({}, state.progress),
 pageInfo: state.pageInfo,
 error: state.error || '',
