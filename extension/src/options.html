@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轻译 · 设置</title>
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<div class="wrap">
+<header class="head">
+<img src="../icons/icon48.png" alt="" width="36" height="36">
+<div>
+<h1>轻译</h1>
+<p>设置只保存在本机</p>
+</div>
+</header>
+<section>
+<h2>翻译</h2>
+<div class="field">
+<div class="label">目标语言</div>
+<div class="seg" id="targetLang">
+<label><input type="radio" name="targetLang" value="zh-CN"><span>简体中文</span></label>
+<label><input type="radio" name="targetLang" value="zh-TW"><span>繁體中文</span></label>
+</div>
+</div>
+<div class="field">
+<div class="label">显示方式</div>
+<div class="seg" id="mode">
+<label><input type="radio" name="mode" value="bilingual"><span>双语对照</span></label>
+<label><input type="radio" name="mode" value="only"><span>仅译文</span></label>
+</div>
+</div>
+<div class="field row">
+<div>
+<div class="label">自动翻译外文页面</div>
+<div class="hint">打开外文网页时自动开始翻译，中文页面会自动跳过</div>
+</div>
+<button type="button" id="autoTranslateAll" class="switch" role="switch" aria-checked="false" aria-label="自动翻译外文页面"><span></span></button>
+</div>
+</section>
+<section>
+<h2>翻译引擎</h2>
+<div class="engine-list">
+<label class="engine-option">
+<input type="radio" name="engine" value="google">
+<div>
+<div class="engine-title">Google 翻译</div>
+<div class="hint">免密钥，开箱即用，支持术语表</div>
+</div>
+</label>
+<label class="engine-option">
+<input type="radio" name="engine" value="deepl">
+<div>
+<div class="engine-title">DeepL</div>
+<div class="hint">使用你自己的 DeepL API Key</div>
+</div>
+</label>
+<label class="engine-option">
+<input type="radio" name="engine" value="llm">
+<div>
+<div class="engine-title">AI 模型（OpenAI 兼容）</div>
+<div class="hint">DeepSeek、OpenAI、Kimi、SiliconFlow、Ollama 等，按段落批量翻译</div>
+</div>
+</label>
+</div>
+<div class="engine-fields" data-engine="google">
+<p class="hint">默认通道无需配置。翻译文本会发送给 Google 翻译。</p>
+</div>
+<div class="engine-fields" data-engine="deepl" hidden>
+<div class="field">
+<label class="label" for="deeplApiKey">API Key</label>
+<input type="password" id="deeplApiKey" autocomplete="off" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:fx">
+</div>
+<div class="field">
+<label class="label" for="deeplPlan">套餐</label>
+<select id="deeplPlan">
+<option value="free">Free 免费版</option>
+<option value="pro">Pro 专业版</option>
+</select>
+</div>
+</div>
+<div class="engine-fields" data-engine="llm" hidden>
+<div class="field">
+<label class="label" for="llmBaseUrl">接口地址</label>
+<input type="text" id="llmBaseUrl" autocomplete="off" spellcheck="false" placeholder="https://api.deepseek.com/v1">
+</div>
+<div class="field">
+<label class="label" for="llmModel">模型</label>
+<input type="text" id="llmModel" autocomplete="off" spellcheck="false" placeholder="deepseek-chat">
+</div>
+<div class="field">
+<label class="label" for="llmApiKey">API Key</label>
+<input type="password" id="llmApiKey" autocomplete="off" placeholder="sk-...">
+</div>
+</div>
+<div class="test-row">
+<button type="button" id="testBtn" class="ghost">测试翻译</button>
+<div id="testResult" class="test-result"></div>
+</div>
+</section>
+<section>
+<h2>术语表</h2>
+<div class="field">
+<textarea id="glossary" rows="4" spellcheck="false" placeholder="Agent=智能体&#10;Context Window=上下文窗口"></textarea>
+<div class="hint">每行一条，格式为 原文=译文；仅 Google 翻译生效，术语会按你的译法保留</div>
+</div>
+</section>
+<section>
+<h2>自动翻译的网站</h2>
+<div id="siteList" class="site-list"></div>
+</section>
+<section class="privacy">
+<p>翻译文本仅发送给当前选择的翻译引擎。扩展没有广告、统计、账号或远程配置，所有设置都保存在本机浏览器中。</p>
+</section>
+<div class="savebar">
+<span id="saveStatus" class="save-status"></span>
+<button type="button" id="saveBtn" class="primary">保存设置</button>
+</div>
+</div>
+<script src="shared.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,215 @@
+const $ = (id) => document.getElementById(id);
+let tab = null;
+let pageState = null;
+let settings = null;
+let supported = false;
+let pollTimer = null;
+let lastError = '';
+function sendTab(tabId, message) {
+return new Promise((resolve) => {
+chrome.tabs.sendMessage(tabId, message, (resp) => {
+if (chrome.runtime.lastError) resolve(null);
+else resolve(resp);
+});
+});
+}
+function isSupported(url) {
+if (!url) return false;
+if (/^(chrome|edge|about|devtools|view-source|chrome-extension|moz-extension):/i.test(url)) return false;
+if (/^https?:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore|microsoftedge\.microsoft\.com\/addons)/i.test(url)) return false;
+return /^https?:\/\//i.test(url);
+}
+async function ensureContent() {
+let resp = await sendTab(tab.id, { type: 'QY_GET_STATE' });
+if (resp && resp.ok) return resp.state;
+try {
+await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['src/shared.js', 'src/content.js'] });
+} catch (e) {
+return null;
+}
+await new Promise((resolve) => setTimeout(resolve, 120));
+resp = await sendTab(tab.id, { type: 'QY_GET_STATE' });
+return resp && resp.ok ? resp.state : null;
+}
+function pageHost() {
+if (!tab || !tab.url) return '';
+try {
+const u = new URL(tab.url);
+return /^https?:$/.test(u.protocol) ? u.hostname : '';
+} catch (e) {
+return '';
+}
+}
+function render() {
+if (!settings) return;
+$('engineName').textContent = QY.engineLabel(settings);
+const host = pageHost();
+const mode = pageState ? pageState.mode : settings.mode;
+document.querySelectorAll('.seg-btn').forEach((btn) => {
+btn.classList.toggle('active', btn.dataset.mode === mode);
+btn.disabled = !pageState;
+});
+$('autoRow').classList.toggle('hidden', !host);
+const autoOn = !!host && Array.isArray(settings.autoSites) && settings.autoSites.includes(host);
+$('autoSite').setAttribute('aria-checked', autoOn ? 'true' : 'false');
+const dot = $('statusDot');
+const text = $('statusText');
+const action = $('mainAction');
+const err = $('errorBox');
+dot.className = 'dot';
+err.hidden = true;
+err.textContent = '';
+if (!supported || !pageState) {
+text.textContent = lastError || '此页面不支持翻译';
+action.textContent = '翻译此页';
+action.disabled = true;
+action.dataset.action = 'none';
+return;
+}
+const info = pageState.pageInfo || {};
+const p = pageState.progress || { done: 0, total: 0, failed: 0 };
+if (pageState.error) {
+err.hidden = false;
+err.textContent = pageState.error;
+}
+if (pageState.translating) {
+dot.className = 'dot busy';
+text.textContent = '正在翻译 ' + p.done + ' / ' + p.total;
+action.textContent = '停止并还原';
+action.disabled = false;
+action.dataset.action = 'restore';
+return;
+}
+if (pageState.translated) {
+dot.className = 'dot done';
+const pending = pageState.pendingCount || 0;
+text.textContent = (pending > 0 ? '已翻译 ' + p.done + ' / ' + p.total + ' 段，滚动继续' : '已翻译 ' + p.done + ' 段') + (info.name ? ' · ' + info.name : '');
+action.textContent = '还原原文';
+action.disabled = false;
+action.dataset.action = 'restore';
+return;
+}
+if (info.isChinese) {
+dot.className = 'dot';
+text.textContent = '页面已是中文';
+action.textContent = '无需翻译';
+action.disabled = true;
+action.dataset.action = 'none';
+return;
+}
+if (pageState.error) {
+dot.className = 'dot error';
+text.textContent = '翻译失败';
+action.textContent = '重试翻译';
+action.disabled = false;
+action.dataset.action = 'translate';
+return;
+}
+dot.className = 'dot';
+text.textContent = '检测到 ' + (info.name || '外文');
+action.textContent = '翻译此页';
+action.disabled = false;
+action.dataset.action = 'translate';
+}
+function renderUnsupported(message) {
+lastError = message || '';
+supported = false;
+pageState = null;
+if (pollTimer) {
+clearInterval(pollTimer);
+pollTimer = null;
+}
+$('engineName').textContent = settings ? QY.engineLabel(settings) : 'Google 翻译';
+document.querySelectorAll('.seg-btn').forEach((btn) => {
+btn.classList.remove('active');
+btn.disabled = true;
+});
+$('autoRow').classList.add('hidden');
+$('statusDot').className = 'dot';
+$('statusText').textContent = message || '此页面不支持翻译';
+$('mainAction').textContent = '翻译此页';
+$('mainAction').disabled = true;
+$('mainAction').dataset.action = 'none';
+$('errorBox').hidden = true;
+}
+async function refresh() {
+if (!tab || !supported) return;
+const resp = await sendTab(tab.id, { type: 'QY_GET_STATE' });
+if (resp && resp.ok) {
+pageState = resp.state;
+render();
+}
+}
+async function onMainAction() {
+const action = $('mainAction').dataset.action;
+if (!tab || !supported || !action || action === 'none') return;
+$('mainAction').disabled = true;
+if (action === 'restore') await sendTab(tab.id, { type: 'QY_RESTORE' });
+else await sendTab(tab.id, { type: 'QY_TRANSLATE_PAGE' });
+setTimeout(refresh, 100);
+}
+async function onModeClick(btn) {
+if (!pageState || btn.disabled) return;
+const mode = btn.dataset.mode === 'only' ? 'only' : 'bilingual';
+pageState.mode = mode;
+settings.mode = mode;
+chrome.storage.local.set({ mode });
+render();
+await sendTab(tab.id, { type: 'QY_SET_MODE', mode });
+}
+async function onAutoSite() {
+if (!pageState) return;
+const host = pageHost();
+if (!host) return;
+const list = Array.isArray(settings.autoSites) ? settings.autoSites.slice() : [];
+const index = list.indexOf(host);
+let enabled = false;
+if (index >= 0) list.splice(index, 1);
+else {
+list.push(host);
+enabled = true;
+}
+settings.autoSites = list;
+chrome.storage.local.set({ autoSites: list });
+render();
+const info = pageState.pageInfo || {};
+if (enabled && !pageState.translated && !pageState.translating && !info.isChinese) {
+await sendTab(tab.id, { type: 'QY_TRANSLATE_PAGE' });
+setTimeout(refresh, 120);
+}
+}
+function bind() {
+$('mainAction').addEventListener('click', onMainAction);
+document.querySelectorAll('.seg-btn').forEach((btn) => {
+btn.addEventListener('click', () => onModeClick(btn));
+});
+$('autoSite').addEventListener('click', onAutoSite);
+const openOptions = () => {
+chrome.runtime.openOptionsPage();
+window.close();
+};
+$('openOptions').addEventListener('click', openOptions);
+$('engineBtn').addEventListener('click', openOptions);
+}
+async function init() {
+bind();
+settings = await QY.getSettings();
+const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+tab = tabs[0];
+if (!tab || !isSupported(tab.url)) {
+renderUnsupported();
+return;
+}
+pageState = await ensureContent();
+if (!pageState) {
+renderUnsupported('无法连接页面，请刷新后重试');
+return;
+}
+supported = true;
+render();
+pollTimer = setInterval(refresh, 400);
+}
+window.addEventListener('pagehide', () => {
+if (pollTimer) clearInterval(pollTimer);
+});
+document.addEventListener('DOMContentLoaded', init);
