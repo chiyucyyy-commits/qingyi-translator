@@ -7,11 +7,41 @@ autoTranslateAll: false,
 autoSites: [],
 glossary: '',
 transColor: '#000000',
+transFontScale: 1,
 deeplApiKey: '',
 deeplPlan: 'free',
 llmBaseUrl: 'https://api.deepseek.com/v1',
 llmApiKey: '',
-llmModel: 'deepseek-chat'
+llmModel: 'deepseek-chat',
+scene: 'auto',
+sceneEngines: {},
+selectionTrigger: 'auto',
+selectionContext: true,
+sensitiveFilterEnabled: false,
+sensitiveWords: [],
+sensitiveMask: '***',
+refineMode: false,
+visionBaseUrl: '',
+visionApiKey: '',
+visionModel: '',
+visionOverlayExperimental: false,
+visionPrivacyNoticed: false,
+asrBaseUrl: '',
+asrApiKey: '',
+asrModel: 'whisper-1'
+};
+const SCENES = ['auto', 'general', 'academic', 'tech', 'product', 'esports', 'social', 'dialogue', 'live'];
+const CONCRETE_SCENES = ['general', 'academic', 'tech', 'product', 'esports', 'social', 'dialogue', 'live'];
+const SCENE_LABELS = {
+auto: '自动检测',
+general: '通用网页',
+academic: '学术论文',
+tech: '技术文档',
+product: '产品官网',
+esports: '比赛赛事',
+social: '社媒文章',
+dialogue: '评论对话',
+live: '直播视频'
 };
 const LANGUAGE_NAMES = {
 en: '英文',
@@ -75,6 +105,91 @@ if (/^#[0-9a-f]{3}$/i.test(raw)) return ('#' + raw[1] + raw[1] + raw[2] + raw[2]
 if (/^#[0-9a-f]{6}$/i.test(raw)) return raw.toLowerCase();
 return '';
 }
+function escapeRegExp(str) {
+return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+function parseGlossary(raw) {
+const pairs = [];
+String(raw || '').split(/\r?\n/).forEach((line) => {
+const trimmed = line.trim();
+if (!trimmed || trimmed.startsWith('#')) return;
+const m = trimmed.match(/^(.+?)\s*(?:=>|=|→)\s*(.+)$/);
+if (!m) return;
+const from = normalizeSpace(m[1]);
+const to = normalizeSpace(m[2]);
+if (from && to && from !== to) pairs.push({ from, to });
+});
+return pairs;
+}
+function normalizeSensitiveWords(words) {
+const seen = new Set();
+const out = [];
+const list = Array.isArray(words) ? words : String(words || '').split(/\r?\n/);
+for (const item of list) {
+const w = String(item || '').trim();
+if (!w) continue;
+const key = w.toLowerCase();
+if (seen.has(key)) continue;
+seen.add(key);
+out.push(w);
+}
+return out;
+}
+function applySensitiveFilter(text, settings) {
+const src = String(text || '');
+if (!src || !settings || !settings.sensitiveFilterEnabled) return src;
+const words = normalizeSensitiveWords(settings.sensitiveWords);
+if (!words.length) return src;
+const mask = typeof settings.sensitiveMask === 'string' && settings.sensitiveMask ? settings.sensitiveMask : '***';
+const sorted = words.slice().sort((a, b) => b.length - a.length);
+let out = src;
+for (const word of sorted) {
+const escaped = escapeRegExp(word);
+const asciiWord = /^[A-Za-z0-9]+$/.test(word);
+const pattern = asciiWord ? '\\b' + escaped + '\\b' : escaped;
+try {
+out = out.replace(new RegExp(pattern, 'gi'), mask);
+} catch (e) {
+}
+}
+return out;
+}
+function normalizeFontScale(value) {
+const n = Number(value);
+if (!Number.isFinite(n)) return 1;
+if (n <= 1.02) return 1;
+if (n <= 1.15) return 1.1;
+return 1.2;
+}
+function resolveEffectiveSettings(stored, scene, override) {
+const base = Object.assign({}, DEFAULTS, stored || {});
+const ov = override && typeof override === 'object' ? override : null;
+let rawScene = (ov && ov.scene) || '';
+if (!rawScene || rawScene === 'auto') {
+if (base.scene && base.scene !== 'auto') rawScene = base.scene;
+else if (scene && scene !== 'auto') rawScene = scene;
+else rawScene = 'general';
+}
+const effectiveScene = CONCRETE_SCENES.includes(rawScene) ? rawScene : 'general';
+const sceneMap = (ov && ov.sceneEngines && typeof ov.sceneEngines === 'object') ? ov.sceneEngines : base.sceneEngines;
+const binding = sceneMap && typeof sceneMap === 'object' ? sceneMap[effectiveScene] : null;
+const merged = Object.assign({}, base);
+if (binding && typeof binding === 'object' && binding.engine) {
+merged.engine = binding.engine;
+if (binding.llmBaseUrl) merged.llmBaseUrl = binding.llmBaseUrl;
+if (binding.llmModel) merged.llmModel = binding.llmModel;
+if (typeof binding.llmApiKey === 'string' && binding.llmApiKey) merged.llmApiKey = binding.llmApiKey;
+if (binding.deeplApiKey) merged.deeplApiKey = binding.deeplApiKey;
+if (binding.deeplPlan) merged.deeplPlan = binding.deeplPlan;
+}
+if (ov) {
+for (const key of Object.keys(ov)) {
+if (ov[key] !== undefined) merged[key] = ov[key];
+}
+}
+merged.scene = effectiveScene;
+return merged;
+}
 function languageLabel(code) {
 if (!code) return '未知语言';
 const key = String(code);
@@ -87,15 +202,28 @@ if (settings.engine === 'deepl') return 'DeepL';
 if (settings.engine === 'llm') return 'AI 模型';
 return 'Google 翻译';
 }
+function sceneLabel(scene) {
+return SCENE_LABELS[scene] || SCENE_LABELS.general;
+}
 globalThis.QY = {
 DEFAULTS: DEFAULTS,
+SCENES: SCENES,
+CONCRETE_SCENES: CONCRETE_SCENES,
+SCENE_LABELS: SCENE_LABELS,
 LANGUAGE_NAMES: LANGUAGE_NAMES,
 getSettings: getSettings,
 saveSettings: saveSettings,
 isMostlyChinese: isMostlyChinese,
 normalizeSpace: normalizeSpace,
 normalizeColor: normalizeColor,
+normalizeFontScale: normalizeFontScale,
+escapeRegExp: escapeRegExp,
+parseGlossary: parseGlossary,
+normalizeSensitiveWords: normalizeSensitiveWords,
+applySensitiveFilter: applySensitiveFilter,
+resolveEffectiveSettings: resolveEffectiveSettings,
 languageLabel: languageLabel,
-engineLabel: engineLabel
+engineLabel: engineLabel,
+sceneLabel: sceneLabel
 };
 })();

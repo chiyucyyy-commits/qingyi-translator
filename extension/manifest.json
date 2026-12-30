@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
   "name": "轻译",
-  "version": "1.0.4",
-  "description": "无广告、轻量、干净的网页翻译：外文整页译成中文，支持双语对照、仅译文与划词翻译。",
+  "version": "2.0.0",
+  "description": "无广告、轻量、干净的网页翻译：外文整页译成中文，支持专业场景、公式保护、敏感词屏蔽与划词翻译。",
   "minimum_chrome_version": "116",
-  "permissions": ["storage", "activeTab", "scripting"],
+  "permissions": ["storage", "activeTab", "scripting", "sidePanel", "contextMenus"],
+  "optional_permissions": ["clipboardRead", "tabCapture", "offscreen"],
   "host_permissions": [
     "https://translate.googleapis.com/*",
     "https://clients5.google.com/*",
@@ -15,7 +16,7 @@
     "http://localhost/*",
     "http://127.0.0.1/*"
   ],
-  "optional_host_permissions": ["https://*/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "background": {
     "service_worker": "src/background.js"
   },
@@ -43,12 +44,27 @@
       "all_frames": false
     }
   ],
+  "side_panel": {
+    "default_path": "src/sidepanel.html"
+  },
   "commands": {
     "toggle-page-translate": {
       "suggested_key": {
         "default": "Alt+Q"
       },
       "description": "翻译或还原当前页面"
+    },
+    "open-sidepanel": {
+      "suggested_key": {
+        "default": "Alt+S"
+      },
+      "description": "打开分屏对照翻译"
+    },
+    "crop-translate": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "框选截图翻译图片内容"
     }
   },
   "options_ui": {

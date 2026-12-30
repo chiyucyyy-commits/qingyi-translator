@@ -42,7 +42,16 @@ return '';
 }
 function render() {
 if (!settings) return;
-$('engineName').textContent = QY.engineLabel(settings);
+const detectedScene = (pageState && pageState.pageInfo && pageState.pageInfo.detectedScene) || 'general';
+const eff = QY.resolveEffectiveSettings(settings, detectedScene);
+$('engineName').textContent = QY.engineLabel(eff);
+if ($('sceneSelect')) {
+const rawScene = QY.SCENES.includes(settings.scene) ? settings.scene : 'auto';
+$('sceneSelect').value = rawScene;
+const autoOpt = $('sceneSelect').querySelector('option[value="auto"]');
+if (autoOpt) autoOpt.textContent = pageState ? '自动检测 · ' + QY.sceneLabel(detectedScene) : '自动检测';
+}
+if ($('sensitiveToggle')) $('sensitiveToggle').setAttribute('aria-checked', settings.sensitiveFilterEnabled ? 'true' : 'false');
 const host = pageHost();
 const mode = pageState ? pageState.mode : settings.mode;
 document.querySelectorAll('.seg-btn').forEach((btn) => {
@@ -184,12 +193,56 @@ document.querySelectorAll('.seg-btn').forEach((btn) => {
 btn.addEventListener('click', () => onModeClick(btn));
 });
 $('autoSite').addEventListener('click', onAutoSite);
+if ($('sceneSelect')) {
+$('sceneSelect').addEventListener('change', () => {
+const val = $('sceneSelect').value;
+if (!QY.SCENES.includes(val)) return;
+settings.scene = val;
+chrome.storage.local.set({ scene: val });
+render();
+});
+}
+if ($('sensitiveToggle')) {
+$('sensitiveToggle').addEventListener('click', () => {
+const next = !settings.sensitiveFilterEnabled;
+settings.sensitiveFilterEnabled = next;
+chrome.storage.local.set({ sensitiveFilterEnabled: next });
+render();
+});
+}
 const openOptions = () => {
 chrome.runtime.openOptionsPage();
 window.close();
 };
 $('openOptions').addEventListener('click', openOptions);
 $('engineBtn').addEventListener('click', openOptions);
+if ($('openSidePanel')) {
+$('openSidePanel').addEventListener('click', async () => {
+if (tab && tab.id && chrome.sidePanel && chrome.sidePanel.open) {
+try {
+await chrome.sidePanel.open({ tabId: tab.id });
+} catch (e) {
+}
+}
+window.close();
+});
+}
+if ($('startCropBtn')) {
+$('startCropBtn').addEventListener('click', async () => {
+if (tab && tab.id) {
+chrome.runtime.sendMessage({ type: 'QY_START_CROP', tabId: tab.id });
+}
+window.close();
+});
+}
+if ($('toggleSubtitleBtn')) {
+$('toggleSubtitleBtn').addEventListener('click', async () => {
+if (tab && tab.id) {
+chrome.runtime.sendMessage({ type: 'QY_SUBTITLE_TOGGLE', tabId: tab.id });
+}
+window.close();
+});
+}
 }
 async function init() {
 bind();

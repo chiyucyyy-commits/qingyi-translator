@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轻译 · 分屏对照</title>
+<link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+<header class="sp-head">
+<div class="brand">
+<img src="../icons/icon32.png" alt="" width="20" height="20">
+<span>轻译分屏</span>
+</div>
+<div class="sp-tabs" role="tablist">
+<button type="button" id="tabBtnPage" class="tab-btn active" data-tab="page">网页对照</button>
+<button type="button" id="tabBtnWork" class="tab-btn" data-tab="work">精翻 / PDF</button>
+</div>
+</header>
+
+<section id="viewPage" class="view">
+<div class="bar">
+<div class="bar-meta">
+<div id="pageTitle" class="page-title">等待读取当前标签页…</div>
+<span id="sceneBadge" class="badge">自动检测</span>
+</div>
+<div class="bar-actions">
+<select id="pageScene" class="mini-select" aria-label="分屏翻译场景">
+<option value="auto">自动检测</option>
+<option value="general">通用网页</option>
+<option value="academic">学术论文</option>
+<option value="tech">技术文档</option>
+<option value="product">产品官网</option>
+<option value="esports">比赛赛事</option>
+<option value="social">社媒文章</option>
+<option value="dialogue">评论对话</option>
+<option value="live">直播视频</option>
+</select>
+<button type="button" id="extractBtn" class="primary sm">对照翻译</button>
+<button type="button" id="exportPageBtn" class="ghost sm" disabled>导出 MD</button>
+</div>
+</div>
+<div id="pdfBanner" class="notice-card" hidden>
+<div class="notice-title">检测到原生 PDF 页面</div>
+<div class="notice-desc">Chrome 原生 PDF 阅读器限制扩展直接注入脚本。请切换到「精翻 / PDF」使用剪贴板桥接：在 PDF 选中复制（Ctrl+C），侧栏即可一键或聚焦自动精翻。</div>
+<button type="button" id="goPdfBridge" class="primary sm">前往 PDF 剪贴板桥接</button>
+</div>
+<div id="pageStatus" class="status-line"></div>
+<div id="paraList" class="para-list"></div>
+</section>
+
+<section id="viewWork" class="view" hidden>
+<div class="clip-bar">
+<button type="button" id="pasteTranslateBtn" class="ghost sm">读取剪贴板并翻译</button>
+<label class="inline-check">
+<input type="checkbox" id="autoClipToggle">
+<span>聚焦自动读剪贴板（PDF 专用）</span>
+</label>
+</div>
+<div class="work-controls">
+<select id="workScene" class="mini-select" aria-label="精翻场景">
+<option value="academic">学术论文</option>
+<option value="tech">技术文档</option>
+<option value="general">通用网页</option>
+<option value="product">产品官网</option>
+<option value="esports">比赛赛事</option>
+<option value="social">社媒文章</option>
+<option value="dialogue">评论对话</option>
+<option value="live">直播视频</option>
+</select>
+<label class="inline-check">
+<input type="checkbox" id="refineToggle">
+<span>两步精翻复核（AI）</span>
+</label>
+<button type="button" id="workTranslateBtn" class="primary sm">开始精翻</button>
+</div>
+<textarea id="workInput" class="work-area" rows="6" placeholder="粘贴论文段落、PDF 选区文本或技术文档…"></textarea>
+<div id="checkBar" class="check-bar" hidden></div>
+<div class="work-out-head">
+<span>译文结果</span>
+<div class="btn-row">
+<button type="button" id="workCopyBtn" class="ghost sm" disabled>复制</button>
+<button type="button" id="workExportBtn" class="ghost sm" disabled>导出 MD</button>
+</div>
+</div>
+<div id="workOutput" class="work-out">译文将显示在此处</div>
+</section>
+
+<script src="shared.js"></script>
+<script src="sidepanel.js"></script>
+</body>
+</html>

@@ -31,6 +31,36 @@
 <label><input type="radio" name="mode" value="only"><span>仅译文</span></label>
 </div>
 </div>
+<div class="field">
+<label class="label" for="scene">翻译场景</label>
+<select id="scene">
+<option value="auto">自动检测（根据网页类型自动匹配）</option>
+<option value="general">通用网页</option>
+<option value="academic">学术论文</option>
+<option value="tech">技术文档</option>
+<option value="product">产品官网</option>
+<option value="esports">比赛赛事</option>
+<option value="social">社媒文章</option>
+<option value="dialogue">评论对话</option>
+<option value="live">直播视频</option>
+</select>
+</div>
+<div class="field">
+<div class="label">划词翻译触发</div>
+<div class="seg" id="selectionTrigger">
+<label><input type="radio" name="selectionTrigger" value="auto"><span>选中即译</span></label>
+<label><input type="radio" name="selectionTrigger" value="modifier"><span>按住 Alt</span></label>
+<label><input type="radio" name="selectionTrigger" value="icon"><span>点击图标</span></label>
+<label><input type="radio" name="selectionTrigger" value="off"><span>关闭</span></label>
+</div>
+</div>
+<div class="field row">
+<div>
+<div class="label">划词携带上下文</div>
+<div class="hint">自动截取选中词所在句作为语境，提升专业词汇准确度</div>
+</div>
+<button type="button" id="selectionContext" class="switch" role="switch" aria-checked="true" aria-label="划词携带上下文"><span></span></button>
+</div>
 <div class="field row">
 <div>
 <div class="label">自动翻译外文页面</div>
@@ -47,6 +77,14 @@
 <input type="color" id="transColorPicker" value="#000000" aria-label="选择译文颜色">
 <input type="text" id="transColor" autocomplete="off" spellcheck="false" placeholder="#000000">
 <button type="button" id="transColorAuto" class="ghost">默认</button>
+</div>
+</div>
+<div class="field">
+<div class="label">译文字号</div>
+<div class="seg" id="transFontScale">
+<label><input type="radio" name="transFontScale" value="1"><span>标准 100%</span></label>
+<label><input type="radio" name="transFontScale" value="1.1"><span>偏大 110%</span></label>
+<label><input type="radio" name="transFontScale" value="1.2"><span>大号 120%</span></label>
 </div>
 </div>
 </section>
@@ -109,12 +147,108 @@
 <button type="button" id="testBtn" class="ghost">测试翻译</button>
 <div id="testResult" class="test-result"></div>
 </div>
+<div class="sub-box">
+<div class="sub-head">
+<div>
+<div class="label">场景专属端点绑定（可选）</div>
+<div class="hint">例如将「学术论文」单独绑定至本地 Ollama，确保未公开手稿不出本机</div>
+</div>
+<select id="bindSceneSelect" class="inline-select" aria-label="选择要绑定的场景">
+<option value="academic">学术论文</option>
+<option value="tech">技术文档</option>
+<option value="product">产品官网</option>
+<option value="esports">比赛赛事</option>
+<option value="social">社媒文章</option>
+<option value="dialogue">评论对话</option>
+<option value="live">直播视频</option>
+<option value="general">通用网页</option>
+</select>
+</div>
+<div class="bind-grid">
+<select id="bindEngine" aria-label="绑定引擎">
+<option value="">跟随全局引擎</option>
+<option value="llm">AI 模型（本地 / 云端）</option>
+<option value="google">Google 翻译</option>
+<option value="deepl">DeepL</option>
+</select>
+<input type="text" id="bindBaseUrl" autocomplete="off" spellcheck="false" placeholder="接口地址，如 http://127.0.0.1:11434/v1">
+<input type="text" id="bindModel" autocomplete="off" spellcheck="false" placeholder="模型名称，如 qwen2.5:14b">
+<input type="password" id="bindApiKey" autocomplete="off" placeholder="API Key（本地 Ollama 可留空）">
+</div>
+</div>
 </section>
 <section>
 <h2>术语表</h2>
 <div class="field">
 <textarea id="glossary" rows="4" spellcheck="false" placeholder="Agent=智能体&#10;Context Window=上下文窗口"></textarea>
-<div class="hint">每行一条，格式为 原文=译文；仅 Google 翻译生效，术语会按你的译法保留</div>
+<div class="toolbar-row">
+<div class="hint">每行一条，格式为 原文=译文；Google / DeepL / AI 模型全引擎生效</div>
+<div class="btn-group">
+<button type="button" id="glossaryImportBtn" class="ghost">导入</button>
+<button type="button" id="glossaryExportBtn" class="ghost">导出</button>
+<input type="file" id="glossaryFile" accept=".txt,.csv,text/plain" hidden>
+</div>
+</div>
+</div>
+</section>
+<section>
+<h2>敏感词屏蔽</h2>
+<div class="field row">
+<div>
+<div class="label">开启敏感词屏蔽</div>
+<div class="hint">纯本地后处理屏蔽译文中的指定词，不消耗额外额度、不破坏公式与缓存，开关即刻生效</div>
+</div>
+<button type="button" id="sensitiveFilterEnabled" class="switch" role="switch" aria-checked="false" aria-label="开启敏感词屏蔽"><span></span></button>
+</div>
+<div class="field">
+<label class="label" for="sensitiveMask">替换符号</label>
+<input type="text" id="sensitiveMask" autocomplete="off" spellcheck="false" placeholder="***" style="max-width:160px">
+</div>
+<div class="field">
+<label class="label" for="sensitiveWordInput">屏蔽词管理</label>
+<div class="color-row">
+<input type="text" id="sensitiveWordInput" autocomplete="off" spellcheck="false" placeholder="输入屏蔽词后按回车或点添加（支持中英文与符号）">
+<button type="button" id="sensitiveAddBtn" class="ghost">添加</button>
+<button type="button" id="sensitiveClearBtn" class="ghost">清空</button>
+</div>
+</div>
+<div id="sensitiveWordList" class="site-list"></div>
+</section>
+<section>
+<h2>图片视觉翻译（多模态）</h2>
+<div class="field">
+<label class="label" for="visionBaseUrl">视觉接口地址（留空则复用 AI 接口地址）</label>
+<input type="text" id="visionBaseUrl" autocomplete="off" spellcheck="false" placeholder="https://api.openai.com/v1 或 http://127.0.0.1:11434/v1">
+</div>
+<div class="field">
+<label class="label" for="visionModel">视觉模型名称</label>
+<input type="text" id="visionModel" autocomplete="off" spellcheck="false" placeholder="gpt-4o-mini / gemini-2.5-flash / qwen2.5vl">
+</div>
+<div class="field">
+<label class="label" for="visionApiKey">视觉 API Key（留空则复用 AI API Key）</label>
+<input type="password" id="visionApiKey" autocomplete="off" placeholder="sk-...（本地 Ollama 可留空）">
+</div>
+<div class="field row">
+<div>
+<div class="label">实验性：原图区域贴片覆盖</div>
+<div class="hint">默认以清晰的列表浮窗展示译文；开启后当模型返回坐标时同时在原图上叠加译文贴片</div>
+</div>
+<button type="button" id="visionOverlayExperimental" class="switch" role="switch" aria-checked="false" aria-label="实验性原图区域贴片覆盖"><span></span></button>
+</div>
+</section>
+<section>
+<h2>音视频生肉同传（ASR 语音识别）</h2>
+<div class="field">
+<label class="label" for="asrBaseUrl">ASR 接口地址（OpenAI Whisper 兼容）</label>
+<input type="text" id="asrBaseUrl" autocomplete="off" spellcheck="false" placeholder="https://api.openai.com/v1 或本地 faster-whisper http://127.0.0.1:8000/v1">
+</div>
+<div class="field">
+<label class="label" for="asrModel">ASR 模型</label>
+<input type="text" id="asrModel" autocomplete="off" spellcheck="false" placeholder="whisper-1">
+</div>
+<div class="field">
+<label class="label" for="asrApiKey">ASR API Key（本地服务可留空）</label>
+<input type="password" id="asrApiKey" autocomplete="off" placeholder="sk-...">
 </div>
 </section>
 <section>
