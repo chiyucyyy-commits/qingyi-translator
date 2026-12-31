@@ -1,8 +1,32 @@
 const $ = (id) => document.getElementById(id);
 let settings = null;
+let bindDone = false;
 let autoSites = [];
+let excludedSites = [];
 let sensitiveWords = [];
 let sceneEngines = {};
+const LLM_PRESETS = {
+'ollama-qwen3': { baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3:4b', clearKey: true },
+deepseek: { baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+gemini: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash' },
+siliconflow: { baseUrl: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-7B-Instruct' },
+openrouter: { baseUrl: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.5-flash' }
+};
+const VISION_PRESETS = {
+'ollama-xiaomi-ocr': { baseUrl: 'http://127.0.0.1:11434/v1', model: 'richardyoung/xiaomi-ocr-0', clearKey: true, ocrTwoStep: true },
+'ollama-glm-ocr': { baseUrl: 'http://127.0.0.1:11434/v1', model: 'glm-ocr', clearKey: true, ocrTwoStep: true },
+'ollama-qwen3vl2b': { baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3-vl:2b', clearKey: true, ocrTwoStep: false },
+'ollama-qwen3vl': { baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3-vl:4b', clearKey: true, ocrTwoStep: false },
+'ollama-qwen25vl': { baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen2.5vl:3b', clearKey: true, ocrTwoStep: false },
+'ollama-minicpmv': { baseUrl: 'http://127.0.0.1:11434/v1', model: 'minicpm-v:8b', clearKey: true, ocrTwoStep: false },
+'openai-4omini': { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', ocrTwoStep: false },
+'gemini-flash': { baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', ocrTwoStep: false }
+};
+const ASR_PRESETS = {
+'local-whisper': { baseUrl: 'http://127.0.0.1:8080/v1', model: 'whisper-1', clearKey: true },
+'openai-whisper': { baseUrl: 'https://api.openai.com/v1', model: 'whisper-1' }
+};
 function setSeg(id, value) {
 document.querySelectorAll('#' + id + ' input').forEach((input) => {
 input.checked = input.value === value;
@@ -74,6 +98,9 @@ targetLang: getSeg('targetLang') === 'zh-TW' ? 'zh-TW' : 'zh-CN',
 mode: getSeg('mode') === 'only' ? 'only' : 'bilingual',
 scene: QY.SCENES.includes($('scene').value) ? $('scene').value : 'auto',
 selectionTrigger: ['auto', 'modifier', 'icon', 'off'].includes(getSeg('selectionTrigger')) ? getSeg('selectionTrigger') : 'auto',
+hoverTranslateKey: ['ctrl', 'alt', 'shift', 'off'].includes(getSeg('hoverTranslateKey')) ? getSeg('hoverTranslateKey') : 'ctrl',
+inputTranslateTrigger: getSwitch('inputTranslateTrigger') ? 'triple-space' : 'off',
+inputTargetLang: ['en', 'ja', 'ko', 'zh-CN'].includes($('inputTargetLang').value) ? $('inputTargetLang').value : 'en',
 selectionContext: getSwitch('selectionContext'),
 autoTranslateAll: getSwitch('autoTranslateAll'),
 engine: currentEngine(),
@@ -92,6 +119,7 @@ transFontScale: QY.normalizeFontScale(getSeg('transFontScale')),
 visionBaseUrl: $('visionBaseUrl').value.trim(),
 visionModel: $('visionModel').value.trim(),
 visionApiKey: $('visionApiKey').value.trim(),
+visionOcrTwoStep: getSwitch('visionOcrTwoStep'),
 visionOverlayExperimental: getSwitch('visionOverlayExperimental'),
 asrBaseUrl: $('asrBaseUrl').value.trim(),
 asrModel: $('asrModel').value.trim() || 'whisper-1',
@@ -172,6 +200,56 @@ chip.appendChild(btn);
 list.appendChild(chip);
 });
 }
+function renderExcludedSites() {
+const list = $('excludedSiteList');
+if (!list) return;
+list.innerHTML = '';
+if (!excludedSites.length) {
+const empty = document.createElement('div');
+empty.className = 'site-empty';
+empty.textContent = '暂无。可在扩展弹窗里打开「此网站永不自动翻译」';
+list.appendChild(empty);
+return;
+}
+excludedSites.forEach((host) => {
+const chip = document.createElement('div');
+chip.className = 'site-chip';
+const label = document.createElement('span');
+label.textContent = host;
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.setAttribute('aria-label', '移除黑名单 ' + host);
+btn.textContent = '×';
+btn.addEventListener('click', () => {
+excludedSites = excludedSites.filter((item) => item !== host);
+chrome.storage.local.set({ excludedSites: excludedSites.slice() });
+if (settings) settings.excludedSites = excludedSites.slice();
+renderExcludedSites();
+flashStatus('已保存');
+});
+chip.appendChild(label);
+chip.appendChild(btn);
+list.appendChild(chip);
+});
+}
+function sanitizeConfigForExport(data, includeKeys) {
+const copy = JSON.parse(JSON.stringify(data));
+if (!includeKeys) {
+copy.deeplApiKey = '';
+copy.llmApiKey = '';
+copy.visionApiKey = '';
+copy.asrApiKey = '';
+if (copy.sceneEngines && typeof copy.sceneEngines === 'object') {
+Object.keys(copy.sceneEngines).forEach((k) => {
+if (copy.sceneEngines[k] && typeof copy.sceneEngines[k] === 'object') {
+copy.sceneEngines[k].llmApiKey = '';
+copy.sceneEngines[k].deeplApiKey = '';
+}
+});
+}
+}
+return { _format: 'qingyi-config', _version: 2, settings: copy };
+}
 let statusTimer = null;
 function flashStatus(text) {
 $('saveStatus').textContent = text;
@@ -213,6 +291,7 @@ await chrome.permissions.request({ origins: Array.from(originsToReq) });
 }
 }
 draft.autoSites = autoSites.slice();
+draft.excludedSites = excludedSites.slice();
 $('saveBtn').disabled = true;
 try {
 await QY.saveSettings(draft);
@@ -257,8 +336,80 @@ radio.addEventListener('change', syncEngineFields);
 $('autoTranslateAll').addEventListener('click', () => {
 setSwitch('autoTranslateAll', !getSwitch('autoTranslateAll'));
 });
+$('inputTranslateTrigger').addEventListener('click', () => {
+setSwitch('inputTranslateTrigger', !getSwitch('inputTranslateTrigger'));
+});
+$('llmPreset').addEventListener('change', () => {
+const p = LLM_PRESETS[$('llmPreset').value];
+if (!p) return;
+$('llmBaseUrl').value = p.baseUrl;
+$('llmModel').value = p.model;
+if (p.clearKey) $('llmApiKey').value = '';
+flashStatus('已填入预设，请点保存');
+});
+$('visionPreset').addEventListener('change', () => {
+const p = VISION_PRESETS[$('visionPreset').value];
+if (!p) return;
+$('visionBaseUrl').value = p.baseUrl;
+$('visionModel').value = p.model;
+if (p.clearKey) $('visionApiKey').value = '';
+if (typeof p.ocrTwoStep === 'boolean') setSwitch('visionOcrTwoStep', p.ocrTwoStep);
+flashStatus('已填入视觉预设，请点保存');
+});
+$('asrPreset').addEventListener('change', () => {
+const p = ASR_PRESETS[$('asrPreset').value];
+if (!p) return;
+$('asrBaseUrl').value = p.baseUrl;
+$('asrModel').value = p.model;
+if (p.clearKey) $('asrApiKey').value = '';
+flashStatus('已填入 ASR 预设，请点保存');
+});
+$('configExportBtn').addEventListener('click', () => {
+const draft = collectDraft();
+draft.autoSites = autoSites.slice();
+draft.excludedSites = excludedSites.slice();
+const includeKeys = !!($('exportIncludeKeys') && $('exportIncludeKeys').checked);
+const payload = sanitizeConfigForExport(draft, includeKeys);
+const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+const url = URL.createObjectURL(blob);
+const a = document.createElement('a');
+a.href = url;
+a.download = 'qingyi-config.json';
+a.click();
+setTimeout(() => URL.revokeObjectURL(url), 1000);
+flashStatus(includeKeys ? '已导出配置（含 Key）' : '已导出脱敏配置');
+});
+$('configImportBtn').addEventListener('click', () => $('configFile').click());
+$('configFile').addEventListener('change', () => {
+const file = $('configFile').files && $('configFile').files[0];
+if (!file) return;
+const reader = new FileReader();
+reader.onload = async () => {
+try {
+const parsed = JSON.parse(String(reader.result || ''));
+const incoming = (parsed && parsed._format === 'qingyi-config' && parsed.settings && typeof parsed.settings === 'object') ? parsed.settings : parsed;
+if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) throw new Error('bad');
+const allowed = {};
+Object.keys(QY.DEFAULTS).forEach((k) => {
+if (incoming[k] === undefined) return;
+if ((k === 'deeplApiKey' || k === 'llmApiKey' || k === 'visionApiKey' || k === 'asrApiKey') && !incoming[k] && settings && settings[k]) return;
+allowed[k] = incoming[k];
+});
+await QY.saveSettings(allowed);
+await init();
+flashStatus('配置已导入并生效');
+} catch (e) {
+flashStatus('导入失败：JSON 格式无效');
+}
+};
+reader.readAsText(file);
+$('configFile').value = '';
+});
 $('selectionContext').addEventListener('click', () => {
 setSwitch('selectionContext', !getSwitch('selectionContext'));
+});
+$('visionOcrTwoStep').addEventListener('click', () => {
+setSwitch('visionOcrTwoStep', !getSwitch('visionOcrTwoStep'));
 });
 $('visionOverlayExperimental').addEventListener('click', () => {
 setSwitch('visionOverlayExperimental', !getSwitch('visionOverlayExperimental'));
@@ -340,15 +491,19 @@ setSeg('mode', settings.mode === 'only' ? 'only' : 'bilingual');
 $('scene').value = QY.SCENES.includes(settings.scene) ? settings.scene : 'auto';
 setSeg('transFontScale', String(QY.normalizeFontScale(settings.transFontScale)));
 setSeg('selectionTrigger', ['auto', 'modifier', 'icon', 'off'].includes(settings.selectionTrigger) ? settings.selectionTrigger : 'auto');
+setSeg('hoverTranslateKey', ['ctrl', 'alt', 'shift', 'off'].includes(settings.hoverTranslateKey) ? settings.hoverTranslateKey : 'ctrl');
+setSwitch('inputTranslateTrigger', settings.inputTranslateTrigger !== 'off');
+$('inputTargetLang').value = ['en', 'ja', 'ko', 'zh-CN'].includes(settings.inputTargetLang) ? settings.inputTargetLang : 'en';
 setSwitch('selectionContext', settings.selectionContext !== false);
 setSwitch('autoTranslateAll', !!settings.autoTranslateAll);
 setSwitch('sensitiveFilterEnabled', !!settings.sensitiveFilterEnabled);
 $('sensitiveMask').value = settings.sensitiveMask || '***';
-$('visionBaseUrl').value = settings.visionBaseUrl || '';
-$('visionModel').value = settings.visionModel || '';
+$('visionBaseUrl').value = settings.visionBaseUrl || 'http://127.0.0.1:11434/v1';
+$('visionModel').value = settings.visionModel || 'richardyoung/xiaomi-ocr-0';
 $('visionApiKey').value = settings.visionApiKey || '';
+setSwitch('visionOcrTwoStep', settings.visionModel ? !!settings.visionOcrTwoStep : true);
 setSwitch('visionOverlayExperimental', !!settings.visionOverlayExperimental);
-$('asrBaseUrl').value = settings.asrBaseUrl || '';
+$('asrBaseUrl').value = settings.asrBaseUrl || 'http://127.0.0.1:8080/v1';
 $('asrModel').value = settings.asrModel || 'whisper-1';
 $('asrApiKey').value = settings.asrApiKey || '';
 sensitiveWords = QY.normalizeSensitiveWords(settings.sensitiveWords || []);
@@ -367,10 +522,15 @@ const transColor = QY.normalizeColor(settings.transColor) || '#000000';
 $('transColor').value = transColor;
 $('transColorPicker').value = transColor;
 autoSites = Array.isArray(settings.autoSites) ? settings.autoSites.slice() : [];
+excludedSites = Array.isArray(settings.excludedSites) ? settings.excludedSites.slice() : [];
 syncEngineFields();
 syncBindInputs();
 renderSites();
+renderExcludedSites();
 renderSensitiveWords();
+if (!bindDone) {
+bindDone = true;
 bind();
+}
 }
 document.addEventListener('DOMContentLoaded', init);

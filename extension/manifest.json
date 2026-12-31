@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "轻译",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "轻量、干净的网页翻译：外文整页译成中文，支持专业场景、公式保护、敏感词屏蔽与划词翻译。",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "activeTab", "scripting", "sidePanel", "contextMenus"],

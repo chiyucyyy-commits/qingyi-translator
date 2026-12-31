@@ -326,8 +326,29 @@ lastError = e;
 diagnostics.google.errors += 1;
 throw lastError || new EngineError(0, 'Google 翻译没有返回结果');
 }
+function resolveTargetLang(code) {
+const v = String(code || 'zh-CN');
+if (v === 'zh-TW' || v === 'en' || v === 'ja' || v === 'ko') return v;
+return 'zh-CN';
+}
+function deeplTargetLang(code) {
+const v = resolveTargetLang(code);
+if (v === 'zh-TW') return 'ZH-HANT';
+if (v === 'en') return 'EN-US';
+if (v === 'ja') return 'JA';
+if (v === 'ko') return 'KO';
+return 'ZH-HANS';
+}
+function llmTargetLangName(code) {
+const v = resolveTargetLang(code);
+if (v === 'zh-TW') return '繁体中文（繁體中文）';
+if (v === 'en') return '自然地道的英文（English）';
+if (v === 'ja') return '自然地道的日文（日本語）';
+if (v === 'ko') return '自然地道的韩文（한국어）';
+return '简体中文';
+}
 async function translateGoogle(texts, settings, pairs) {
-const tl = settings.targetLang === 'zh-TW' ? 'zh-TW' : 'zh-CN';
+const tl = resolveTargetLang(settings.targetLang);
 const results = new Array(texts.length).fill('');
 await runPool(texts.map((_, i) => i), GOOGLE_CONCURRENCY, async (index) => {
 const source = texts[index];
@@ -341,7 +362,7 @@ async function translateDeepL(texts, settings, pairs) {
 const key = String(settings.deeplApiKey || '').trim();
 if (!key) throw new EngineError(0, '请先在设置中填写 DeepL API Key');
 const host = settings.deeplPlan === 'pro' ? 'https://api.deepl.com' : 'https://api-free.deepl.com';
-const target = settings.targetLang === 'zh-TW' ? 'ZH-HANT' : 'ZH-HANS';
+const target = deeplTargetLang(settings.targetLang);
 const protectedList = texts.map((t) => protectGlossary(t, pairs));
 const results = new Array(texts.length).fill('');
 const groups = makeBatches(protectedList.map((p) => p.masked), 12000, 20);
@@ -414,7 +435,7 @@ out[id] = text;
 return seen.size === count ? out : null;
 }
 function buildLlmSystemPrompt(settings, batchPairs, pageContext) {
-const langName = settings.targetLang === 'zh-TW' ? '繁体中文（繁體中文）' : '简体中文';
+const langName = llmTargetLangName(settings.targetLang);
 const sceneBase = SCENE_PROMPTS[settings.scene] || SCENE_PROMPTS.general;
 let prompt = sceneBase + '用户输入是 JSON 数组，每项形如 {"id":0,"text":"..."}。把每项的 text 翻译成' + langName + '。要求：逐项翻译；只输出 JSON 数组，每项形如 {"id":0,"text":"译文"}；id 必须与输入一一对应，顺序不限，不得重复、缺失或新增；严格保留占位符（如 [[QY0]]、[[QYT0]]）、代码、公式、URL、邮箱原样；不要输出解释或代码块标记。';
 if (pageContext && typeof pageContext === 'object') {
@@ -464,6 +485,9 @@ throw new EngineError(0, 'AI 接口网络请求失败，请检查接口地址与
 }
 if (!res.ok) {
 diagnostics.llm.errors += 1;
+if (res.status === 403 && /^https?:\/\/(127\.0\.0\.1|localhost):11434\b/i.test(baseUrl)) {
+throw new EngineError(403, '本地 Ollama 拒绝跨域（403），请设置环境变量 OLLAMA_ORIGINS=chrome-extension://* 并重启 Ollama');
+}
 throw httpError('AI 模型', res.status);
 }
 let data;
@@ -796,9 +820,12 @@ async function handleVisionTranslate(msg) {
 const stored = await QY.getSettings();
 const override = msg.settingsOverride && typeof msg.settingsOverride === 'object' ? msg.settingsOverride : null;
 const settings = QY.resolveEffectiveSettings(stored, msg.scene, override);
-const baseUrl = String(settings.visionBaseUrl || settings.llmBaseUrl || '').trim().replace(/\/+$/, '');
-const apiKey = String(settings.visionApiKey || settings.llmApiKey || '').trim();
-const model = String(settings.visionModel || (settings.engine === 'llm' ? settings.llmModel : '') || '').trim();
+const rawVisionUrl = String(settings.visionBaseUrl || '').trim();
+const rawVisionModel = String(settings.visionModel || '').trim();
+const fallbackLocalOcr = !rawVisionModel;
+const baseUrl = String(rawVisionUrl || (fallbackLocalOcr ? 'http://127.0.0.1:11434/v1' : settings.llmBaseUrl) || '').trim().replace(/\/+$/, '');
+const apiKey = String(settings.visionApiKey || (fallbackLocalOcr ? '' : settings.llmApiKey) || '').trim();
+const model = String(rawVisionModel || 'richardyoung/xiaomi-ocr-0').trim();
 if (!baseUrl || !model) {
 return { ok: false, error: '请先在设置页配置「图片视觉翻译」模型（支持 OpenAI 兼容视觉接口或本地 Ollama 视觉模型）', needConfig: true };
 }
@@ -811,10 +838,13 @@ return { ok: false, error: '无法获取目标图片（可能需要授予该站�
 }
 }
 if (!dataUrl) return { ok: false, error: '未提供有效图片数据' };
-const langName = settings.targetLang === 'zh-TW' ? '繁体中文（繁體中文）' : '简体中文';
+const ocrOnly = fallbackLocalOcr ? true : !!settings.visionOcrTwoStep;
+const langName = llmTargetLangName(settings.targetLang);
 const pairs = QY.parseGlossary(settings.glossary || '');
-let sys = (SCENE_PROMPTS[settings.scene] || SCENE_PROMPTS.general) + '请识别图片中的文字并翻译成' + langName + '。只输出 JSON 对象：{"summary":"整图核心内容简述（可选）","blocks":[{"src":"原文","dst":"译文","bbox":[x1,y1,x2,y2]}]}。其中 bbox 为 0 到 1000 的归一化整数坐标 [左上x,左上y,右下x,右下y]（若无法确定位置可省略 bbox）。不要输出代码块标记。';
-if (pairs.length) {
+let sys = ocrOnly
+? 'Extract all visible text from the image accurately, preserving natural paragraph line breaks. Output plain text only, without explanations or markdown fences.'
+: (SCENE_PROMPTS[settings.scene] || SCENE_PROMPTS.general) + '请识别图片中的文字并翻译成' + langName + '。只输出 JSON 对象：{"summary":"整图核心内容简述（可选）","blocks":[{"src":"原文","dst":"译文","bbox":[x1,y1,x2,y2]}]}。其中 bbox 为 0 到 1000 的归一化整数坐标 [左上x,左上y,右下x,右下y]（若无法确定位置可省略 bbox）。不要输出代码块标记。';
+if (!ocrOnly && pairs.length) {
 sys += '术语表约束：' + pairs.slice(0, 25).map((p) => p.from + '=>' + p.to).join('；') + '。';
 }
 const headers = { 'Content-Type': 'application/json' };
@@ -834,7 +864,7 @@ messages: [
 {
 role: 'user',
 content: [
-{ type: 'text', text: '请识别并翻译图片中的全部文字。' },
+{ type: 'text', text: ocrOnly ? 'Extract all text in this image.' : '请识别并翻译图片中的全部文字。' },
 { type: 'image_url', image_url: { url: dataUrl } }
 ]
 }
@@ -843,10 +873,16 @@ content: [
 }, 60000);
 } catch (e) {
 diagnostics.vision.errors += 1;
+if (/^https?:\/\/(127\.0\.0\.1|localhost):11434\b/i.test(baseUrl)) {
+return { ok: false, error: '未连接到本地 Ollama（127.0.0.1:11434），请先双击运行 local-ai/一键启动轻译本地AI.bat' };
+}
 return { ok: false, error: '视觉模型请求失败，请检查接口地址与网络' };
 }
 if (!res.ok) {
 diagnostics.vision.errors += 1;
+if (res.status === 403 && /^https?:\/\/(127\.0\.0\.1|localhost):11434\b/i.test(baseUrl)) {
+return { ok: false, error: '本地 Ollama 拒绝跨域（403），请设置环境变量 OLLAMA_ORIGINS=chrome-extension://* 并重启 Ollama' };
+}
 return { ok: false, error: httpError('视觉模型', res.status).message };
 }
 let data;
@@ -857,6 +893,22 @@ diagnostics.vision.errors += 1;
 return { ok: false, error: '视觉模型返回了无法解析的数据' };
 }
 const content = data && data.choices && data.choices[0] && data.choices[0].message ? String(data.choices[0].message.content || '') : '';
+if (ocrOnly) {
+const cleaned = content.replace(/^```[\w-]*\s*/i, '').replace(/\s*```$/i, '').trim();
+const lines = cleaned.split(/\r?\n+/).map((s) => QY.normalizeSpace(s)).filter((s) => s && /\p{L}/u.test(s)).slice(0, 60);
+if (!lines.length) return { ok: false, error: '未在图片中识别到可翻译的文字' };
+try {
+const tr = await translateTexts(lines, settings, null);
+const blocks = lines.map((src, i) => ({
+src,
+dst: QY.applySensitiveFilter(QY.normalizeSpace((tr.results && tr.results[i]) || ''), settings),
+bbox: null
+})).filter((b) => b.src || b.dst);
+return { ok: true, summary: '', blocks, model, overlayExperimental: false };
+} catch (err) {
+return { ok: false, error: (err && err.message) || 'OCR 文本翻译失败' };
+}
+}
 const obj = parseJsonObject(content);
 let summary = '';
 let blocks = [];
@@ -946,7 +998,7 @@ justification: 'Capture tab audio with AudioWorklet for live bilingual subtitles
 }
 async function handleLiveSubStart(tabId) {
 const stored = await QY.getSettings();
-const asrBase = String(stored.asrBaseUrl || '').trim().replace(/\/+$/, '');
+const asrBase = String(stored.asrBaseUrl || 'http://127.0.0.1:8080/v1').trim().replace(/\/+$/, '');
 if (!asrBase) {
 return { ok: false, error: '请先在设置页填写「音视频生肉同传（ASR）」接口地址（如 OpenAI Whisper 或本地 faster-whisper）' };
 }
@@ -993,7 +1045,7 @@ async function handleAsrChunk(msg) {
 const stored = await QY.getSettings();
 const override = msg.settingsOverride && typeof msg.settingsOverride === 'object' ? msg.settingsOverride : null;
 const settings = QY.resolveEffectiveSettings(stored, 'live', override);
-const asrBase = String(settings.asrBaseUrl || '').trim().replace(/\/+$/, '');
+const asrBase = String(settings.asrBaseUrl || 'http://127.0.0.1:8080/v1').trim().replace(/\/+$/, '');
 const asrModel = String(settings.asrModel || 'whisper-1').trim();
 const asrKey = String(settings.asrApiKey || settings.llmApiKey || '').trim();
 if (!asrBase) return { ok: false, error: '未配置 ASR 接口地址' };
@@ -1016,6 +1068,9 @@ try {
 res = await fetchWithTimeout(asrBase + '/audio/transcriptions', { method: 'POST', headers, body: form }, 25000);
 } catch (e) {
 diagnostics.asr.errors += 1;
+if (/^https?:\/\/(127\.0\.0\.1|localhost):8080\b/i.test(asrBase)) {
+return { ok: false, error: '未连接到本地音频服务（127.0.0.1:8080），请先双击运行 local-ai/一键启动轻译本地AI.bat' };
+}
 return { ok: false, error: 'ASR 网络请求失败' };
 }
 if (!res.ok) {
@@ -1146,4 +1201,16 @@ await ensureAndSend(target.id, { type: 'QY_TOGGLE' });
 });
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 if (changeInfo.status === 'loading') setBadge(tabId, '');
+});
+chrome.runtime.onInstalled.addListener(() => {
+QY.getSettings().then((s) => {
+const patch = {};
+if (!String(s.visionBaseUrl || '').trim()) patch.visionBaseUrl = 'http://127.0.0.1:11434/v1';
+if (!String(s.visionModel || '').trim()) {
+patch.visionModel = 'richardyoung/xiaomi-ocr-0';
+patch.visionOcrTwoStep = true;
+}
+if (!String(s.asrBaseUrl || '').trim()) patch.asrBaseUrl = 'http://127.0.0.1:8080/v1';
+if (Object.keys(patch).length) QY.saveSettings(patch);
+});
 });

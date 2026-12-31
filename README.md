@@ -2,9 +2,9 @@
 
 **轻量、干净的浏览器翻译扩展。**
 
-把外语网页译成中文：支持双语对照 / 仅译文、8 大场景自动识别与端点绑定、公式 / 代码 DOM 级保护、本地敏感词屏蔽、划词翻译 Pro、Side Panel 分屏对照与 PDF 剪贴板桥接、图片内容视觉翻译，以及音视频双语字幕与生肉同传。默认 Google 免费通道开箱即用，也可接入 DeepL 或任意 OpenAI 兼容模型（云端与本地 Ollama / Whisper 均兼容）。
+把外语网页译成中文：支持双语对照 / 仅译文、悬停快捷键单段翻译、输入框原地翻译、Open Shadow DOM 穿透、8 大场景自动识别与端点绑定、公式 / 代码 DOM 级保护、本地敏感词屏蔽、划词翻译 Pro、Side Panel 分屏对照与 PDF 剪贴板桥接、图片内容视觉翻译，以及音视频双语字幕与生肉同传。网页文本默认 Google 免费通道开箱即用，也可接入 DeepL 或任意 OpenAI 兼容模型（云端与本地 Ollama / Whisper 均兼容）；图片视觉与生肉语音识别默认连接本机模型服务。
 
-`Manifest V3` · `约 217 KiB` · `Chrome 116+` · `MIT`
+`Manifest V3` · `约 241 KiB` · `Chrome 116+` · `MIT`
 
 ![轻译：英文网页双语对照效果](docs/images/01-bilingual.webp)
 
@@ -12,7 +12,7 @@
 
 ### 从 Releases 安装（推荐）
 
-1. 打开 [Releases](https://github.com/chiyucyyy-commits/qingyi-translator/releases/latest)，下载最新的 `qingyi-extension-v2.1.0.zip`。
+1. 打开 [Releases](https://github.com/chiyucyyy-commits/qingyi-translator/releases/latest)，下载最新的 `qingyi-extension-v2.2.0.zip`。
 2. 解压压缩包，得到 `extension` 文件夹。
 3. Chrome 打开 `chrome://extensions`；Edge 打开 `edge://extensions`。
 4. 打开右上角「开发者模式」。
@@ -28,6 +28,9 @@
 ## 功能
 
 - **整页双语 / 仅译文**：外文网页逐段翻译为中文；保留原文对照，或切换到只显示译文；一键还原原页面。
+- **悬停快捷键单段翻译**：无需开启整页翻译，鼠标悬停段落轻按 `Ctrl`（可在设置页切换 `Alt` / `Shift` 或关闭）即可翻译或收回该段；`Ctrl+C` 等组合键不会误触。
+- **输入框原地翻译**：在输入框（`input` / `textarea` / `contenteditable`）输入后连按 3 次空格原地翻译（默认中译英，可设目标语言，自动双向判断），`Ctrl+Z` 可撤回原文。
+- **Open Shadow DOM 穿透与站点黑名单**：递归翻译 Open Shadow Root 内部文本并支持动态追译与无残留还原；支持设置「永不自动翻译的网站」黑名单（与自动翻译互斥），以及全量配置 JSON 导出/导入（默认脱敏剔除 API Key）。
 - **视口懒加载与动态追译**：长页面只先翻译当前视口附近，滚动到未译区域再继续；滚动加载、点击展开、隐藏步骤切换、局部路由（如 GitHub Turbo）与整页 `body` 替换后的新内容会自动补译。
 - **8 大场景自动识别与端点绑定**：自动检测通用网页、学术论文、技术文档、产品官网、比赛赛事、社媒文章、评论对话、直播视频；可按场景绑定独立翻译模型端点。
 - **公式 / 代码 DOM 级保护**：KaTeX、MathJax（`mjx-container`）、原生 MathML（`<math>`）、`<code>` 与保守行内 `$...$` 在翻译与还原过程中保持原始 DOM，不误伤货币写法 `$5-$10`。
@@ -38,7 +41,8 @@
 - **音视频双语字幕与生肉同传**：按需注入 MAIN world 字幕轨拦截（VTT / SRT / YouTube JSON3 / B 站字幕），渲染可拖拽的双语悬浮字幕条；生肉视频 / 直播可按需申请标签页音频采集，通过 AudioWorklet 断句并保持原声直通，对接 OpenAI Whisper 兼容 ASR 接口，内置静音幻觉过滤与上下文翻译。
 - **多引擎与术语表**：Google 免费通道开箱即用，可切换 DeepL API 或任意 OpenAI 兼容接口（DeepSeek、OpenAI、Kimi、SiliconFlow、本地 Ollama 等）；术语表支持 Google / DeepL 占位符保护与 LLM 批次注入、译后确定性回查。
 - **外观与排版**：译文颜色可自定义，深色按钮与暗色页面自动改用浅色保证对比度；支持标准 / 偏大 / 大号三档字号；按钮、导航、标签、徽章等紧凑控件使用单行内联译文，避免撑高控件或逐字竖排。
-- **默认免费、本地缓存、站点自动翻译**：设置、术语表、敏感词、API Key 与翻译缓存均保存在本机；翻译结果使用本地持久缓存减少重复请求，并支持按站点开启自动翻译。
+- **默认免费、本地缓存、站点自动翻译**
+- **模型一键预设与本地视觉/语音默认**：设置页内置本地 Ollama（含 `qwen3:4b` / `qwen3-vl:4b` 等）与 DeepSeek、OpenAI、Gemini、SiliconFlow、OpenRouter 一键预设，Ollama 返回 403 时给出 `OLLAMA_ORIGINS` 排查提示。图片视觉默认连接本机 Ollama（`http://127.0.0.1:11434/v1`，模型 `richardyoung/xiaomi-ocr-0`，两步识别后自动翻译）；生肉语音识别默认连接本机 `http://127.0.0.1:8080/v1`（Whisper 兼容接口）。需本机已运行对应模型服务，未启动时不影响普通网页文本翻译。：设置、术语表、敏感词、API Key 与翻译缓存均保存在本机；翻译结果使用本地持久缓存减少重复请求，并支持按站点开启自动翻译。
 
 ### 快捷键
 
@@ -47,6 +51,8 @@
 | `Alt+Q` | 翻译或还原当前页面 |
 | `Alt+S` | 打开左右分屏对照侧栏 |
 | `Alt+Shift+S` | 框选截图翻译图片内容 |
+| 鼠标悬停按 `Ctrl` | 翻译或收回当前单段（可改 `Alt` / `Shift`） |
+| 输入框连按 3 次空格 | 原地翻译输入框内容（`Ctrl+Z` 撤回） |
 
 ## 效果截图
 
@@ -102,7 +108,7 @@
 
 ## 已知边界
 
-- 不直接翻译 `iframe` 内文档、Shadow DOM 内部、PDF 阅读器与 `canvas` 绘制文本。侧栏的 PDF 剪贴板桥接需要用户复制 PDF 文本后读取，或开启可选的聚焦自动读剪贴板，不是直接在 PDF 阅读器内注入内容脚本。
+- 不直接翻译 `iframe` 内文档、Closed Shadow DOM（封闭 Shadow Root）、PDF 阅读器与 `canvas` 绘制文本；Open Shadow DOM 已支持穿透翻译。侧栏的 PDF 剪贴板桥接需要用户复制 PDF 文本后读取，或开启可选的聚焦自动读剪贴板，不是直接在 PDF 阅读器内注入内容脚本。
 - 长页面采用视口懒加载：快速拖动滚动条越过大量段落时，被越过的段落会留在待译队列，滚到它们附近才会继续翻译；这是“滚到哪翻到哪”的设计取舍。
 - 点击后才显示的内容依赖动态观察器追译；虚拟滚动列表如果直接销毁并复用节点，可能需要重新触发或滚动等待。
 - 机器翻译对短界面词与多义标题可能生硬，可用术语表固定译法。
@@ -124,7 +130,7 @@
 
 ```
 .
-├─ extension/        可直接加载的 Manifest V3 扩展源码（23 个文件，约 217 KiB）
+├─ extension/        可直接加载的 Manifest V3 扩展源码（23 个文件，约 241 KiB）
 │  ├─ manifest.json
 │  ├─ icons/         icon16 / 32 / 48 / 128
 │  └─ src/           shared / background / content / popup / options /

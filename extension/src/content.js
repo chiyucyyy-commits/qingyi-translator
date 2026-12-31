@@ -36,6 +36,14 @@ timing: { detectMs: 0, collectMs: 0, translateMs: 0, totalMs: 0 }
 };
 let domTimer = null;
 let pageStyleEl = null;
+const shadowRoots = new Set();
+const shadowStyleMap = new WeakMap();
+const observedShadows = new WeakSet();
+let lastMouseX = -1;
+let lastMouseY = -1;
+let hoverKeyDown = '';
+let hoverKeyClean = false;
+let lastInputUndo = null;
 let toast = null;
 let toastHideTimer = null;
 let selHost = null;
@@ -211,14 +219,39 @@ const parent = el.parentElement;
 if (!parent || parent === document.body) return false;
 return isCandidate(parent) && hasBlockChild(parent);
 }
+function registerShadowRoot(sr) {
+if (!sr) return;
+shadowRoots.add(sr);
+ensureShadowStyle(sr);
+if (state.observer && !observedShadows.has(sr)) {
+observedShadows.add(sr);
+try {
+state.observer.observe(sr, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'style', 'class', 'aria-hidden', 'open'] });
+} catch (e) {
+}
+}
+}
+function collectElementsDeep(scope, out) {
+if (!scope || !scope.querySelectorAll) return;
+if (scope.nodeType === 1 && scope !== document.body) out.push(scope);
+const list = scope.querySelectorAll('*');
+for (let i = 0; i < list.length; i += 1) {
+const el = list[i];
+if (el.hasAttribute && el.hasAttribute('data-qy')) continue;
+out.push(el);
+if (el.shadowRoot) {
+registerShadowRoot(el.shadowRoot);
+collectElementsDeep(el.shadowRoot, out);
+}
+}
+}
 function collectUnits(root) {
 const scope = root && root.querySelectorAll ? root : document.body;
 const result = [];
 if (!scope) return result;
 const els = [];
 const chosen = new Set();
-if (scope.nodeType === 1 && scope !== document.body) els.push(scope);
-scope.querySelectorAll('*').forEach((el) => els.push(el));
+collectElementsDeep(scope, els);
 for (const el of els) {
 if (!(el instanceof HTMLElement)) continue;
 if (el.hasAttribute('data-qy') || el.hasAttribute('data-qy-unit')) continue;
@@ -501,6 +534,20 @@ const h2Em = (0.82 * scale).toFixed(2);
 const compactEm = (0.94 * scale).toFixed(2);
 return '[data-qy-unit] > .qy-trans{display:block;margin-top:.16em;color:' + color + ';font-family:inherit;font-size:max(' + baseEm + 'em,' + minPx + 'px);font-weight:inherit;font-style:normal;line-height:1.42;letter-spacing:inherit;text-align:inherit;text-indent:0;white-space:normal;word-break:normal;overflow-wrap:break-word;text-wrap:pretty;opacity:.95;}h1[data-qy-unit] > .qy-trans{font-size:' + h1Em + 'em;line-height:1.3;margin-top:.12em;}h2[data-qy-unit] > .qy-trans,h3[data-qy-unit] > .qy-trans{font-size:' + h2Em + 'em;line-height:1.35;margin-top:.14em;}[data-qy-unit].qy-only > .qy-trans{margin-top:0;font-size:max(' + baseEm + 'em,' + minPx + 'px);}h1[data-qy-unit].qy-only > .qy-trans,h2[data-qy-unit].qy-only > .qy-trans,h3[data-qy-unit].qy-only > .qy-trans{font-size:' + baseEm + 'em;}[data-qy-unit].qy-compact{flex-direction:row!important;flex-wrap:nowrap!important;align-items:center;}[data-qy-unit].qy-compact-grid{display:flex!important;}[data-qy-unit].qy-compact > .qy-trans{display:inline-block;flex:0 1 auto;min-width:0;max-width:100%;margin:0 0 0 .35em;font-size:' + compactEm + 'em;line-height:inherit;white-space:nowrap;text-wrap:normal;vertical-align:baseline;opacity:.95;overflow:hidden;text-overflow:ellipsis;}[data-qy-unit].qy-flex{flex-wrap:wrap!important;}[data-qy-unit].qy-flex > .qy-trans{flex:0 0 100%;width:100%;}[data-qy-unit].qy-grid > .qy-trans{grid-column:1 / -1;}';
 }
+function ensureShadowStyle(sr) {
+if (!sr) return;
+let el = shadowStyleMap.get(sr);
+if (!el || !el.isConnected) {
+el = sr.querySelector('style[data-qy="style"]');
+if (!el) {
+el = document.createElement('style');
+el.setAttribute('data-qy', 'style');
+sr.appendChild(el);
+}
+shadowStyleMap.set(sr, el);
+}
+el.textContent = pageStyleText();
+}
 function ensurePageStyle() {
 if (!pageStyleEl || !pageStyleEl.isConnected) {
 pageStyleEl = document.createElement('style');
@@ -508,10 +555,20 @@ pageStyleEl.id = 'qy-page-style';
 pageStyleEl.setAttribute('data-qy', 'style');
 (document.head || document.documentElement).appendChild(pageStyleEl);
 }
-pageStyleEl.textContent = pageStyleText();
+const css = pageStyleText();
+pageStyleEl.textContent = css;
+for (const sr of shadowRoots) {
+if (sr.host && sr.host.isConnected) ensureShadowStyle(sr);
+else shadowRoots.delete(sr);
+}
 }
 function applyTransColor() {
-if (pageStyleEl) pageStyleEl.textContent = pageStyleText();
+const css = pageStyleText();
+if (pageStyleEl) pageStyleEl.textContent = css;
+for (const sr of shadowRoots) {
+const s = shadowStyleMap.get(sr);
+if (s && s.isConnected) s.textContent = css;
+}
 const custom = transColorSetting();
 for (const unit of state.units) {
 if (!unit.transEl || !unit.transEl.isConnected) continue;
@@ -523,6 +580,12 @@ else unit.transEl.style.removeProperty('color');
 function removePageStyle() {
 if (pageStyleEl && pageStyleEl.parentNode) pageStyleEl.parentNode.removeChild(pageStyleEl);
 pageStyleEl = null;
+for (const sr of shadowRoots) {
+const s = shadowStyleMap.get(sr);
+if (s && s.parentNode) s.parentNode.removeChild(s);
+shadowStyleMap.delete(sr);
+}
+shadowRoots.clear();
 }
 function ensureToast() {
 if (toast && toast.host.isConnected) return toast;
@@ -1104,6 +1167,13 @@ unwrapDirect(el);
 }
 document.querySelectorAll('[data-qy-pid]').forEach((el) => el.removeAttribute('data-qy-pid'));
 document.querySelectorAll('[data-qy-direct]').forEach(unwrapDirect);
+for (const sr of shadowRoots) {
+try {
+sr.querySelectorAll('[data-qy-pid]').forEach((el) => el.removeAttribute('data-qy-pid'));
+sr.querySelectorAll('[data-qy-direct]').forEach(unwrapDirect);
+} catch (e) {
+}
+}
 state.units = [];
 state.unitMap = new WeakMap();
 state.pending = [];
@@ -1421,11 +1491,224 @@ hideSelection();
 }, true);
 window.addEventListener('resize', () => hideSelection(), true);
 }
+function isEditableEl(el) {
+if (!el || el.nodeType !== 1) return false;
+const tag = (el.tagName || '').toUpperCase();
+if (tag === 'TEXTAREA') return !el.readOnly && !el.disabled;
+if (tag === 'INPUT') {
+const t = (el.type || 'text').toLowerCase();
+return (t === 'text' || t === 'search' || t === 'url' || t === 'email') && !el.readOnly && !el.disabled;
+}
+if (el.isContentEditable) return true;
+return false;
+}
+function readEditableText(el) {
+if (!el) return '';
+const tag = (el.tagName || '').toUpperCase();
+if (tag === 'INPUT' || tag === 'TEXTAREA') return el.value || '';
+return el.innerText !== undefined ? el.innerText : (el.textContent || '');
+}
+function writeEditableText(el, text) {
+if (!el) return;
+const tag = (el.tagName || '').toUpperCase();
+if (tag === 'INPUT' || tag === 'TEXTAREA') {
+const proto = tag === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+if (desc && desc.set) desc.set.call(el, text);
+else el.value = text;
+el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+return;
+}
+el.textContent = text;
+el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+}
+function deepElementFromPoint(x, y) {
+if (x < 0 || y < 0) return null;
+let root = document;
+let el = null;
+for (let i = 0; i < 8; i += 1) {
+const hit = root && root.elementFromPoint ? root.elementFromPoint(x, y) : null;
+if (!hit || hit === el) break;
+el = hit;
+if (el.shadowRoot && !el.hasAttribute('data-qy')) {
+registerShadowRoot(el.shadowRoot);
+root = el.shadowRoot;
+} else {
+break;
+}
+}
+return el;
+}
+function findHoverUnitEl(startEl) {
+let cur = startEl;
+while (cur && cur !== document.body && cur !== document.documentElement) {
+if (cur.nodeType === 1) {
+if (cur.classList && cur.classList.contains('qy-trans')) {
+cur = cur.parentElement;
+continue;
+}
+if (cur.hasAttribute('data-qy') || isEditableEl(cur)) return null;
+if (cur.hasAttribute('data-qy-unit') && state.unitMap.has(cur)) return cur;
+if (!cur.closest(EXCLUDED_SELECTOR) && isCandidate(cur) && isVisible(cur) && !hasBlockChild(cur)) {
+const data = extractUnit(cur);
+if (shouldTranslate(data.text)) return cur;
+}
+}
+if (cur.parentElement) cur = cur.parentElement;
+else {
+const rn = cur.getRootNode && cur.getRootNode();
+cur = rn && rn.host ? rn.host : null;
+}
+}
+return null;
+}
+function removeSingleUnit(unit) {
+if (!unit) return;
+const { el, transEl, origNodes } = unit;
+if (transEl && transEl.parentNode) transEl.parentNode.removeChild(transEl);
+if (el && el.isConnected) {
+for (const node of origNodes || []) {
+if (node.parentNode !== el) el.appendChild(node);
+}
+el.classList.remove('qy-only', 'qy-flex', 'qy-grid', 'qy-compact', 'qy-compact-grid');
+el.removeAttribute('data-qy-unit');
+unwrapDirect(el);
+}
+state.unitMap.delete(el);
+const idx = state.units.indexOf(unit);
+if (idx >= 0) state.units.splice(idx, 1);
+}
+async function triggerHoverTranslate() {
+const hit = deepElementFromPoint(lastMouseX, lastMouseY);
+if (!hit) return;
+const targetEl = findHoverUnitEl(hit);
+if (!targetEl) return;
+const existing = state.unitMap.get(targetEl);
+if (existing) {
+if (existing.hoverOnly) removeSingleUnit(existing);
+return;
+}
+const data = extractUnit(targetEl);
+if (!shouldTranslate(data.text)) return;
+ensurePageStyle();
+const rn = targetEl.getRootNode && targetEl.getRootNode();
+if (rn && rn !== document && rn.host) registerShadowRoot(rn);
+const unit = { el: targetEl, text: data.text, placeholders: data.placeholders, transEl: null, origNodes: null, hoverOnly: true };
+state.unitMap.set(targetEl, unit);
+state.units.push(unit);
+try {
+const resp = await sendMessageSafe({
+type: 'QY_TRANSLATE',
+texts: [unit.text],
+scene: currentDetectedScene(),
+pageContext: { title: normalizeSpace(document.title || '').slice(0, 120), heading: findNearestHeading(targetEl) }
+});
+const translated = resp && resp.ok && Array.isArray(resp.results) ? resp.results[0] : '';
+if (translated && normalizeSpace(translated) !== normalizeSpace(unit.text)) {
+applyTranslation(unit, translated);
+} else {
+removeSingleUnit(unit);
+}
+} catch (e) {
+removeSingleUnit(unit);
+}
+}
+function matchHoverKey(key, setting) {
+if (setting === 'ctrl') return key === 'Control';
+if (setting === 'alt') return key === 'Alt';
+if (setting === 'shift') return key === 'Shift';
+return false;
+}
+function initHoverTranslate() {
+document.addEventListener('mousemove', (e) => {
+lastMouseX = e.clientX;
+lastMouseY = e.clientY;
+}, { passive: true, capture: true });
+document.addEventListener('mousedown', () => { hoverKeyClean = false; }, true);
+document.addEventListener('keydown', (e) => {
+const setting = (state.settings && state.settings.hoverTranslateKey) || 'ctrl';
+if (setting === 'off') return;
+if (matchHoverKey(e.key, setting) && !e.repeat) {
+const active = document.activeElement;
+if (isEditableEl(active)) return;
+hoverKeyDown = e.key;
+hoverKeyClean = true;
+} else if (hoverKeyDown) {
+hoverKeyClean = false;
+}
+}, true);
+document.addEventListener('keyup', (e) => {
+const setting = (state.settings && state.settings.hoverTranslateKey) || 'ctrl';
+if (setting === 'off') return;
+if (hoverKeyClean && e.key === hoverKeyDown && matchHoverKey(e.key, setting)) {
+hoverKeyDown = '';
+hoverKeyClean = false;
+triggerHoverTranslate();
+} else if (e.key === hoverKeyDown) {
+hoverKeyDown = '';
+hoverKeyClean = false;
+}
+}, true);
+}
+function initInputTranslate() {
+const spaceMap = new WeakMap();
+let busy = false;
+document.addEventListener('keydown', async (e) => {
+const setting = (state.settings && state.settings.inputTranslateTrigger) || 'triple-space';
+if (setting === 'off') return;
+const target = (e.composedPath && e.composedPath()[0]) || e.target;
+if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'z' || e.key === 'Z')) {
+if (lastInputUndo && lastInputUndo.el === target && readEditableText(target) === lastInputUndo.after) {
+e.preventDefault();
+writeEditableText(target, lastInputUndo.before);
+lastInputUndo = null;
+showToast('已撤回输入框原文', { variant: 'done', duration: 2000 });
+}
+return;
+}
+if (e.key !== ' ' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+if (!isEditableEl(target)) return;
+const now = Date.now();
+const times = (spaceMap.get(target) || []).filter((t) => now - t < 750);
+times.push(now);
+spaceMap.set(target, times);
+if (times.length < 3 || busy) return;
+spaceMap.set(target, []);
+const raw = readEditableText(target).replace(/\s+$/, '');
+if (!raw || raw.length > 2000) return;
+e.preventDefault();
+busy = true;
+const prefTarget = (state.settings && state.settings.inputTargetLang) || 'en';
+const targetLang = isMostlyChinese(raw) ? prefTarget : (prefTarget === 'zh-CN' ? 'en' : 'zh-CN');
+showToast('正在翻译输入框…', { variant: 'progress', progress: 45 });
+try {
+const resp = await sendMessageSafe({
+type: 'QY_TRANSLATE',
+texts: [raw],
+scene: currentDetectedScene(),
+settingsOverride: { targetLang }
+});
+const translated = resp && resp.ok && Array.isArray(resp.results) ? resp.results[0] : '';
+if (translated) {
+writeEditableText(target, translated);
+lastInputUndo = { el: target, before: raw, after: translated };
+showToast('输入框已翻译（Ctrl+Z 可撤回）', { variant: 'done', duration: 2600 });
+} else {
+showToast((resp && resp.error) || '输入框翻译失败', { variant: 'error', duration: 3000 });
+}
+} catch (err) {
+showToast('输入框翻译失败', { variant: 'error', duration: 3000 });
+}
+busy = false;
+}, true);
+}
 function maybeAutoTranslate() {
 if (state.autoAttempted) return;
 state.autoAttempted = true;
 const settings = state.settings || {};
 const host = location.hostname || '';
+if (host && Array.isArray(settings.excludedSites) && settings.excludedSites.includes(host)) return;
 const should = !!settings.autoTranslateAll || (Array.isArray(settings.autoSites) && settings.autoSites.includes(host));
 if (should) translatePage({ silentIfChinese: true });
 }
@@ -1441,7 +1724,12 @@ state.transColor = nextColor;
 applyTransColor();
 }
 if (changes.transFontScale && pageStyleEl) {
-pageStyleEl.textContent = pageStyleText();
+const css = pageStyleText();
+pageStyleEl.textContent = css;
+for (const sr of shadowRoots) {
+const s = shadowStyleMap.get(sr);
+if (s && s.isConnected) s.textContent = css;
+}
 }
 if (changes.sensitiveFilterEnabled || changes.sensitiveWords || changes.sensitiveMask) {
 refreshSensitiveDisplay();
@@ -1630,6 +1918,8 @@ state.targetLang = state.settings.targetLang === 'zh-TW' ? 'zh-TW' : 'zh-CN';
 state.transColor = normalizeColor(state.settings.transColor) || '#000000';
 chrome.storage.onChanged.addListener(onStorageChanged);
 initSelection();
+initHoverTranslate();
+initInputTranslate();
 window.addEventListener('scroll', scheduleDeferredFlush, { passive: true, capture: true });
 window.addEventListener('resize', scheduleDeferredFlush, { passive: true });
 window.setTimeout(maybeAutoTranslate, 700);

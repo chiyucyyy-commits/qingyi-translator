@@ -54,6 +54,30 @@
 <label><input type="radio" name="selectionTrigger" value="off"><span>关闭</span></label>
 </div>
 </div>
+<div class="field">
+<div class="label">悬停快捷键单段翻译</div>
+<div class="seg" id="hoverTranslateKey">
+<label><input type="radio" name="hoverTranslateKey" value="ctrl"><span>轻按 Ctrl</span></label>
+<label><input type="radio" name="hoverTranslateKey" value="alt"><span>轻按 Alt</span></label>
+<label><input type="radio" name="hoverTranslateKey" value="shift"><span>轻按 Shift</span></label>
+<label><input type="radio" name="hoverTranslateKey" value="off"><span>关闭</span></label>
+</div>
+</div>
+<div class="field row">
+<div>
+<div class="label">输入框连按 3 次空格翻译</div>
+<div class="hint">在网页输入框输入中文后连按 3 次空格原地译成外语（Ctrl+Z 可撤回）</div>
+</div>
+<div class="btn-group">
+<select id="inputTargetLang" class="inline-select" aria-label="输入框目标语言">
+<option value="en">译为英文</option>
+<option value="ja">译为日文</option>
+<option value="ko">译为韩文</option>
+<option value="zh-CN">译为中文</option>
+</select>
+<button type="button" id="inputTranslateTrigger" class="switch" role="switch" aria-checked="true" aria-label="输入框连按3次空格翻译"><span></span></button>
+</div>
+</div>
 <div class="field row">
 <div>
 <div class="label">划词携带上下文</div>
@@ -130,6 +154,18 @@
 </div>
 </div>
 <div class="engine-fields" data-engine="llm" hidden>
+<div class="field">
+<label class="label" for="llmPreset">快速预设</label>
+<select id="llmPreset">
+<option value="">自定义</option>
+<option value="ollama-qwen3">本地 Ollama（qwen3:4b，免 Key）</option>
+<option value="deepseek">DeepSeek（deepseek-chat）</option>
+<option value="openai">OpenAI（gpt-4o-mini）</option>
+<option value="gemini">Google Gemini（gemini-2.5-flash）</option>
+<option value="siliconflow">SiliconFlow（Qwen2.5-7B）</option>
+<option value="openrouter">OpenRouter（gemini-2.5-flash）</option>
+</select>
+</div>
 <div class="field">
 <label class="label" for="llmBaseUrl">接口地址</label>
 <input type="text" id="llmBaseUrl" autocomplete="off" spellcheck="false" placeholder="https://api.deepseek.com/v1">
@@ -217,6 +253,20 @@
 <section>
 <h2>图片视觉翻译（多模态）</h2>
 <div class="field">
+<label class="label" for="visionPreset">快速预设</label>
+<select id="visionPreset">
+<option value="">自定义</option>
+<option value="ollama-xiaomi-ocr">本地 Ollama · 小米 Xiaomi-OCR-0（0.8B 极轻极快，两步译）</option>
+<option value="ollama-glm-ocr">本地 Ollama · GLM-OCR（0.9B 极速，两步译）</option>
+<option value="ollama-qwen3vl2b">本地 Ollama · Qwen3-VL 2B（极轻一步译）</option>
+<option value="ollama-qwen3vl">本地 Ollama · Qwen3-VL 4B（一步译）</option>
+<option value="ollama-qwen25vl">本地 Ollama · Qwen2.5-VL 3B（一步译）</option>
+<option value="ollama-minicpmv">本地 Ollama · MiniCPM-V 8B（一步译）</option>
+<option value="openai-4omini">OpenAI（gpt-4o-mini）</option>
+<option value="gemini-flash">Google Gemini（gemini-2.5-flash）</option>
+</select>
+</div>
+<div class="field">
 <label class="label" for="visionBaseUrl">视觉接口地址（留空则复用 AI 接口地址）</label>
 <input type="text" id="visionBaseUrl" autocomplete="off" spellcheck="false" placeholder="https://api.openai.com/v1 或 http://127.0.0.1:11434/v1">
 </div>
@@ -230,6 +280,13 @@
 </div>
 <div class="field row">
 <div>
+<div class="label">纯 OCR 两步翻译模式</div>
+<div class="hint">适用于 Xiaomi-OCR-0 / GLM-OCR 等 0.8B–0.9B 纯 OCR 模型：先极速提字，再交由当前翻译引擎翻译（自动生效术语表与敏感词）</div>
+</div>
+<button type="button" id="visionOcrTwoStep" class="switch" role="switch" aria-checked="false" aria-label="纯 OCR 两步翻译模式"><span></span></button>
+</div>
+<div class="field row">
+<div>
 <div class="label">实验性：原图区域贴片覆盖</div>
 <div class="hint">默认以清晰的列表浮窗展示译文；开启后当模型返回坐标时同时在原图上叠加译文贴片</div>
 </div>
@@ -238,6 +295,14 @@
 </section>
 <section>
 <h2>音视频生肉同传（ASR 语音识别）</h2>
+<div class="field">
+<label class="label" for="asrPreset">快速预设</label>
+<select id="asrPreset">
+<option value="">自定义</option>
+<option value="local-whisper">本地 whisper.cpp（large-v3-turbo，免 Key）</option>
+<option value="openai-whisper">OpenAI（whisper-1）</option>
+</select>
+</div>
 <div class="field">
 <label class="label" for="asrBaseUrl">ASR 接口地址（OpenAI Whisper 兼容）</label>
 <input type="text" id="asrBaseUrl" autocomplete="off" spellcheck="false" placeholder="https://api.openai.com/v1 或本地 faster-whisper http://127.0.0.1:8000/v1">
@@ -252,8 +317,26 @@
 </div>
 </section>
 <section>
-<h2>自动翻译的网站</h2>
+<h2>自动翻译与黑名单网站</h2>
+<div class="field">
+<div class="label">自动翻译的网站</div>
 <div id="siteList" class="site-list"></div>
+</div>
+<div class="field">
+<div class="label">永不自动翻译的网站（黑名单）</div>
+<div id="excludedSiteList" class="site-list"></div>
+</div>
+</section>
+<section>
+<h2>配置备份与恢复</h2>
+<div class="toolbar-row">
+<label class="hint" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="exportIncludeKeys"><span>导出时包含 API Key（默认脱敏）</span></label>
+<div class="btn-group">
+<button type="button" id="configImportBtn" class="ghost">导入配置</button>
+<button type="button" id="configExportBtn" class="ghost">导出配置</button>
+<input type="file" id="configFile" accept=".json,application/json" hidden>
+</div>
+</div>
 </section>
 <section class="privacy">
 <p>翻译文本仅发送给当前选择的翻译引擎，所有设置均保存在本机浏览器中。</p>

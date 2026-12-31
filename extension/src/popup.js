@@ -61,6 +61,11 @@ btn.disabled = !pageState;
 $('autoRow').classList.toggle('hidden', !host);
 const autoOn = !!host && Array.isArray(settings.autoSites) && settings.autoSites.includes(host);
 $('autoSite').setAttribute('aria-checked', autoOn ? 'true' : 'false');
+if ($('excludeRow')) {
+$('excludeRow').classList.toggle('hidden', !host);
+const exOn = !!host && Array.isArray(settings.excludedSites) && settings.excludedSites.includes(host);
+$('excludeSite').setAttribute('aria-checked', exOn ? 'true' : 'false');
+}
 const dot = $('statusDot');
 const text = $('statusText');
 const action = $('mainAction');
@@ -134,6 +139,7 @@ btn.classList.remove('active');
 btn.disabled = true;
 });
 $('autoRow').classList.add('hidden');
+if ($('excludeRow')) $('excludeRow').classList.add('hidden');
 $('statusDot').className = 'dot';
 $('statusText').textContent = message || '此页面不支持翻译';
 $('mainAction').textContent = '翻译此页';
@@ -171,15 +177,19 @@ if (!pageState) return;
 const host = pageHost();
 if (!host) return;
 const list = Array.isArray(settings.autoSites) ? settings.autoSites.slice() : [];
+const excluded = Array.isArray(settings.excludedSites) ? settings.excludedSites.slice() : [];
 const index = list.indexOf(host);
 let enabled = false;
 if (index >= 0) list.splice(index, 1);
 else {
 list.push(host);
 enabled = true;
+const exIdx = excluded.indexOf(host);
+if (exIdx >= 0) excluded.splice(exIdx, 1);
 }
 settings.autoSites = list;
-chrome.storage.local.set({ autoSites: list });
+settings.excludedSites = excluded;
+chrome.storage.local.set({ autoSites: list, excludedSites: excluded });
 render();
 const info = pageState.pageInfo || {};
 if (enabled && !pageState.translated && !pageState.translating && !info.isChinese) {
@@ -187,12 +197,31 @@ await sendTab(tab.id, { type: 'QY_TRANSLATE_PAGE' });
 setTimeout(refresh, 120);
 }
 }
+async function onExcludeSite() {
+if (!pageState) return;
+const host = pageHost();
+if (!host) return;
+const excluded = Array.isArray(settings.excludedSites) ? settings.excludedSites.slice() : [];
+const autoList = Array.isArray(settings.autoSites) ? settings.autoSites.slice() : [];
+const idx = excluded.indexOf(host);
+if (idx >= 0) excluded.splice(idx, 1);
+else {
+excluded.push(host);
+const aIdx = autoList.indexOf(host);
+if (aIdx >= 0) autoList.splice(aIdx, 1);
+}
+settings.excludedSites = excluded;
+settings.autoSites = autoList;
+chrome.storage.local.set({ excludedSites: excluded, autoSites: autoList });
+render();
+}
 function bind() {
 $('mainAction').addEventListener('click', onMainAction);
 document.querySelectorAll('.seg-btn').forEach((btn) => {
 btn.addEventListener('click', () => onModeClick(btn));
 });
 $('autoSite').addEventListener('click', onAutoSite);
+if ($('excludeSite')) $('excludeSite').addEventListener('click', onExcludeSite);
 if ($('sceneSelect')) {
 $('sceneSelect').addEventListener('change', () => {
 const val = $('sceneSelect').value;
