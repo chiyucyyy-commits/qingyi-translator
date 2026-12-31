@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.1.0
+
+### 新增与改进
+
+- **左右双栏分屏对照**：网页对照改为左栏原文、右栏译文的连续双栏纸面布局，支持「同步滚动」与独立滚动切换、「只看译文」开关、阅读字号缩放（85%–140%）与导出 Markdown；点击段落双向高亮并定位原网页对应段落。
+- **正文段落过滤**：分屏提取只保留标题与正文段落，自动过滤导航、搜索框、按钮与短标签等界面控件。
+- **文案与隐私政策整理**：清理公开介绍、清单描述与设置页底部中的宣传式口号，补充独立隐私政策 `PRIVACY.md`。
+
 ## v2.0.0
 
 ### 新增
@@ -11,7 +19,7 @@
 - **分屏对照与 PDF 剪贴板桥接（`Alt+S`）**：基于 Chrome 原生 `sidePanel`，支持多标签隔离、稳定 `data-qy-pid` 段落双向联动定位、精翻工作台（数字 / 引用 / 术语确定性校验 + 可选两步 AI 复核 + Markdown 导出）及原生 PDF 剪贴板桥接。
 - **图片内容视觉翻译（`Alt+Shift+S` / 右键译图）**：按需动态注入 `crop.js`，支持框选截图与右键翻译图片，对接 OpenAI 兼容多模态模型（云端与本地视觉模型），默认列表对照模式，并提供实验性的 `0–1000` 坐标原图贴片开关。
 - **音视频双语字幕与生肉同传**：按需注入 MAIN world 字幕轨拦截（VTT / SRT / YouTube JSON3 / B 站字幕），渲染可拖拽双语悬浮字幕条；生肉视频 / 直播按需申请 `tabCapture` + `offscreen`，通过轻量 AudioWorklet 采集 16kHz WAV + RMS VAD 断句并保持原声直通，对接 OpenAI Whisper 兼容 ASR 接口，内置静音幻觉过滤与上下文翻译。
-- **权限透明更新**：新增 `sidePanel`、`contextMenus` 与可选权限 `clipboardRead`、`tabCapture`、`offscreen`，逐项说明见 README；继续保持无 `<all_urls>`、无广告、无统计、无账号。
+- **权限透明更新**：新增 `sidePanel`、`contextMenus` 与可选权限 `clipboardRead`、`tabCapture`、`offscreen`，逐项说明见 README；保持未声明 `<all_urls>`。
 
 ### 改进
 
@@ -72,4 +80,4 @@
 
 - 首个公开版本：Manifest V3 轻量翻译扩展，支持整页双语对照、仅译文、划词翻译、术语表、`Alt+Q` 快捷键与一键还原。
 - 默认 Google 免费通道；可选 DeepL API 与 OpenAI 兼容接口（DeepSeek、OpenAI、Kimi、SiliconFlow、本地 Ollama 等）。
-- 无广告、无账号、无统计、无远程配置；设置与 API Key 只保存在本机浏览器。
+- 设置与 API Key 只保存在本机浏览器，不使用远程配置。

@@ -1470,6 +1470,17 @@ el.setAttribute('data-qy-pid', pid);
 }
 return pid;
 }
+function isSidePanelReadingEntry(el, text) {
+if (!el || !el.isConnected || !el.tagName) return false;
+const tag = el.tagName.toUpperCase();
+if (INTERACTIVE_TAGS.has(tag)) return false;
+if (el.closest('nav, header, footer, form, button, [role="navigation"], [role="menubar"], [role="tablist"], [role="toolbar"], [contenteditable="true"]')) return false;
+if (isCompactUnit(el)) return false;
+const clean = normalizeSpace(text || '');
+const letters = countLetters(clean);
+if (/^H[1-6]$/.test(tag)) return letters >= 2;
+return clean.length >= 24 && letters >= 12;
+}
 function extractForSidePanel() {
 const items = [];
 const units = collectUnits(document.body || document.documentElement);
@@ -1498,7 +1509,8 @@ if (a.el === b.el) return 0;
 const pos = a.el.compareDocumentPosition(b.el);
 return (pos & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1;
 });
-for (const entry of allEls.slice(0, 200)) {
+const readingEls = allEls.filter((entry) => isSidePanelReadingEntry(entry.el, entry.text));
+for (const entry of readingEls.slice(0, 200)) {
 const pid = ensureUnitPid(entry.el);
 items.push({
 pid,

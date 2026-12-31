@@ -1,10 +1,10 @@
 # 轻译
 
-**无广告、无账号、无统计的轻量浏览器翻译扩展。**
+**轻量、干净的浏览器翻译扩展。**
 
 把外语网页译成中文：支持双语对照 / 仅译文、8 大场景自动识别与端点绑定、公式 / 代码 DOM 级保护、本地敏感词屏蔽、划词翻译 Pro、Side Panel 分屏对照与 PDF 剪贴板桥接、图片内容视觉翻译，以及音视频双语字幕与生肉同传。默认 Google 免费通道开箱即用，也可接入 DeepL 或任意 OpenAI 兼容模型（云端与本地 Ollama / Whisper 均兼容）。
 
-`Manifest V3` · `约 210 KiB` · `Chrome 116+` · `无广告 / 无账号 / 无统计` · `MIT`
+`Manifest V3` · `约 217 KiB` · `Chrome 116+` · `MIT`
 
 ![轻译：英文网页双语对照效果](docs/images/01-bilingual.webp)
 
@@ -12,7 +12,7 @@
 
 ### 从 Releases 安装（推荐）
 
-1. 打开 [Releases](https://github.com/chiyucyyy-commits/qingyi-translator/releases/latest)，下载最新的 `qingyi-extension-v2.0.0.zip`。
+1. 打开 [Releases](https://github.com/chiyucyyy-commits/qingyi-translator/releases/latest)，下载最新的 `qingyi-extension-v2.1.0.zip`。
 2. 解压压缩包，得到 `extension` 文件夹。
 3. Chrome 打开 `chrome://extensions`；Edge 打开 `edge://extensions`。
 4. 打开右上角「开发者模式」。
@@ -33,7 +33,7 @@
 - **公式 / 代码 DOM 级保护**：KaTeX、MathJax（`mjx-container`）、原生 MathML（`<math>`）、`<code>` 与保守行内 `$...$` 在翻译与还原过程中保持原始 DOM，不误伤货币写法 `$5-$10`。
 - **本地敏感词屏蔽**：支持自定义替换符号与逐条 / 批量维护屏蔽词，自动转义正则特殊字符（如 `C++`）；在译文文本节点本地后处理，零额外请求、不破坏公式 DOM，关闭后可即时恢复原始译文。
 - **划词翻译 Pro**：支持选中即译、按住 `Alt`、点击图标或关闭；可携带句级上下文，支持朗读与一键加入术语表，并兼容模型返回的非严格 JSON。
-- **分屏对照与精翻工作台（`Alt+S`）**：基于 Chrome 原生 `sidePanel`，支持多标签隔离与段落双向定位；提供数字 / 引用 / 术语确定性校验、可选两步 AI 复核与 Markdown 导出，并内置原生 PDF 页面的剪贴板桥接。
+- **左右分屏对照与精翻工作台（`Alt+S`）**：网页对照采用左栏原文、右栏译文的连续双栏布局，自动过滤导航与按钮短标签，支持「同步滚动」「只看译文」开关、字号缩放、点击定位原网页段落与 Markdown 导出；另设精翻工作台（数字 / 引用 / 术语校验、可选两步 AI 复核）及原生 PDF 剪贴板桥接。
 - **图片内容视觉翻译（`Alt+Shift+S` / 右键译图）**：按需注入框选脚本，支持框选截图与右键翻译图片，对接 OpenAI 兼容多模态模型（云端或本地视觉模型）；默认列表对照展示，另提供实验性的原图坐标贴片开关。
 - **音视频双语字幕与生肉同传**：按需注入 MAIN world 字幕轨拦截（VTT / SRT / YouTube JSON3 / B 站字幕），渲染可拖拽的双语悬浮字幕条；生肉视频 / 直播可按需申请标签页音频采集，通过 AudioWorklet 断句并保持原声直通，对接 OpenAI Whisper 兼容 ASR 接口，内置静音幻觉过滤与上下文翻译。
 - **多引擎与术语表**：Google 免费通道开箱即用，可切换 DeepL API 或任意 OpenAI 兼容接口（DeepSeek、OpenAI、Kimi、SiliconFlow、本地 Ollama 等）；术语表支持 Google / DeepL 占位符保护与 LLM 批次注入、译后确定性回查。
@@ -45,7 +45,7 @@
 | 快捷键 | 功能 |
 | --- | --- |
 | `Alt+Q` | 翻译或还原当前页面 |
-| `Alt+S` | 打开分屏对照侧栏 |
+| `Alt+S` | 打开左右分屏对照侧栏 |
 | `Alt+Shift+S` | 框选截图翻译图片内容 |
 
 ## 效果截图
@@ -58,7 +58,7 @@
 
 ## 权限透明
 
-扩展没有广告、统计、遥测、账号或远程配置；不发与翻译无关的网络请求；设置和 API Key 只保存在本机 `chrome.storage.local`。
+设置和 API Key 只保存在本机 `chrome.storage.local`；网络请求仅发往当前配置的翻译或模型服务。
 
 `manifest.json` 权限逐项说明：
 
@@ -83,6 +83,8 @@
   - 生肉同传采集的音频片段：仅在你主动启动后，发送给设置中配置的 Whisper 兼容 ASR 端点；停止同传即结束采集。
 - 如果你将接口地址配置为 `localhost`、`127.0.0.1` 或局域网服务（如本地 Ollama / faster-whisper），数据会发往对应的本地或局域网端点；使用云端服务时，请同时查阅对应服务商的隐私政策。
 - 处理敏感内容时建议使用本地模型；请勿在不可信的第三方页面中输入敏感信息或开启翻译。
+
+完整的隐私政策与数据删除方式请参阅 [PRIVACY.md](PRIVACY.md)。
 
 ## 引擎与请求策略
 
@@ -122,13 +124,14 @@
 
 ```
 .
-├─ extension/        可直接加载的 Manifest V3 扩展源码（23 个文件，约 210 KiB）
+├─ extension/        可直接加载的 Manifest V3 扩展源码（23 个文件，约 217 KiB）
 │  ├─ manifest.json
 │  ├─ icons/         icon16 / 32 / 48 / 128
 │  └─ src/           shared / background / content / popup / options /
 │                    sidepanel / crop / subtitle* / offscreen / pcm-worklet
 ├─ docs/images/      README 使用的 4 张效果图
 ├─ CHANGELOG.md      版本更新记录
+├─ PRIVACY.md        隐私政策
 ├─ LICENSE           MIT
 └─ README.md
 ```

@@ -19,12 +19,11 @@
 </header>
 
 <section id="viewPage" class="view">
-<div class="bar">
 <div class="bar-meta">
 <div id="pageTitle" class="page-title">等待读取当前标签页…</div>
 <span id="sceneBadge" class="badge">自动检测</span>
 </div>
-<div class="bar-actions">
+<div class="reader-toolbar">
 <select id="pageScene" class="mini-select" aria-label="分屏翻译场景">
 <option value="auto">自动检测</option>
 <option value="general">通用网页</option>
@@ -36,17 +35,34 @@
 <option value="dialogue">评论对话</option>
 <option value="live">直播视频</option>
 </select>
-<button type="button" id="extractBtn" class="primary sm">对照翻译</button>
-<button type="button" id="exportPageBtn" class="ghost sm" disabled>导出 MD</button>
+<button type="button" id="extractBtn" class="primary sm">全文翻译</button>
+<label class="inline-check" title="左右两栏按比例同步滚动"><input type="checkbox" id="syncScrollToggle" checked><span>同步滚动</span></label>
+<label class="inline-check" title="隐藏左栏原文，只查看译文"><input type="checkbox" id="onlyTransToggle"><span>只看译文</span></label>
+<div class="zoom-group" role="group" aria-label="阅读字号缩放">
+<button type="button" id="zoomOutBtn" class="ghost zoom-btn" title="缩小">−</button>
+<button type="button" id="zoomResetBtn" class="ghost zoom-val" title="恢复 100%">100%</button>
+<button type="button" id="zoomInBtn" class="ghost zoom-btn" title="放大">+</button>
 </div>
+<button type="button" id="exportPageBtn" class="ghost sm" disabled>导出 MD</button>
 </div>
 <div id="pdfBanner" class="notice-card" hidden>
 <div class="notice-title">检测到原生 PDF 页面</div>
-<div class="notice-desc">Chrome 原生 PDF 阅读器限制扩展直接注入脚本。请切换到「精翻 / PDF」使用剪贴板桥接：在 PDF 选中复制（Ctrl+C），侧栏即可一键或聚焦自动精翻。</div>
+<div class="notice-desc">Chrome 原生 PDF 阅读器限制扩展直接注入脚本。请切换到「精翻 / PDF」使用剪贴板桥接：在 PDF 选中复制（Ctrl+C），侧栏即可一键或聚焦自动翻译。</div>
 <button type="button" id="goPdfBridge" class="primary sm">前往 PDF 剪贴板桥接</button>
 </div>
 <div id="pageStatus" class="status-line"></div>
-<div id="paraList" class="para-list"></div>
+<div id="readerBody" class="reader-body">
+<div class="reader-grid">
+<div id="srcCol" class="pane-col src-col">
+<div class="pane-head">原文</div>
+<div id="srcPane" class="pane-scroll"><div id="srcList" class="sp-list"></div></div>
+</div>
+<div id="dstCol" class="pane-col dst-col">
+<div class="pane-head">译文</div>
+<div id="dstPane" class="pane-scroll"><div id="dstList" class="sp-list"></div></div>
+</div>
+</div>
+</div>
 </section>
 
 <section id="viewWork" class="view" hidden>

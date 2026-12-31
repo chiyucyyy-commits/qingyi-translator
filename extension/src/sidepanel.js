@@ -8,6 +8,8 @@ let pageItems = [];
 let loadSession = 0;
 let lastClipText = '';
 let lastWorkResult = null;
+let readingScale = 1;
+let syncingScroll = false;
 
 function sendTab(tabId, message) {
 return new Promise((resolve) => {
@@ -39,38 +41,88 @@ $('tabBtnWork').classList.toggle('active', !isPage);
 $('viewPage').hidden = !isPage;
 $('viewWork').hidden = isPage;
 }
-function renderPageList() {
-const list = $('paraList');
-list.innerHTML = '';
-pageItems.forEach((item) => {
-const card = document.createElement('div');
-card.className = 'para-card';
-card.dataset.pid = item.pid;
-const src = document.createElement('div');
-src.className = 'para-src';
-src.textContent = item.text;
-const dst = document.createElement('div');
-dst.className = 'para-dst' + (item.translation ? '' : ' pending');
-dst.textContent = item.translation || '等待翻译…';
-card.appendChild(src);
-card.appendChild(dst);
-card.addEventListener('click', () => {
-if (!currentTabId) return;
-highlightCard(item.pid, false);
-sendTab(currentTabId, { type: 'QY_SP_SCROLL_TO', pid: item.pid });
+function findBlock(listId, pid) {
+if (!pid) return null;
+return document.querySelector('#' + listId + ' .sp-block[data-pid="' + CSS.escape(pid) + '"]');
+}
+function renderPlaceholder(container, text) {
+container.innerHTML = '';
+const hint = document.createElement('div');
+hint.className = 'reader-placeholder';
+hint.textContent = text;
+container.appendChild(hint);
+}
+function makeBlock(item, side) {
+const block = document.createElement('div');
+const isHeading = /^H[1-6]$/.test(item.tag || '');
+const pending = side === 'dst' && !item.translation;
+block.className = 'sp-block' + (isHeading ? ' heading' : '') + (pending ? ' pending' : '');
+block.dataset.pid = item.pid;
+const textEl = document.createElement('div');
+textEl.className = side === 'src' ? 'src-text' : 'dst-text';
+textEl.textContent = side === 'src' ? item.text : (item.translation || '等待翻译…');
+block.appendChild(textEl);
+block.title = side === 'src' ? '点击定位原网页段落' : '点击定位对应原文';
+block.addEventListener('click', () => {
+highlightPair(item.pid);
+if (currentTabId) sendTab(currentTabId, { type: 'QY_SP_SCROLL_TO', pid: item.pid });
+if (side === 'src') scrollBlockInPane('dstPane', item.pid);
+else scrollBlockInPane('srcPane', item.pid);
 });
-list.appendChild(card);
+return block;
+}
+function renderPageList() {
+const srcList = $('srcList');
+const dstList = $('dstList');
+srcList.innerHTML = '';
+dstList.innerHTML = '';
+if (!pageItems.length) {
+renderPlaceholder(srcList, '点击「全文翻译」后，在此显示网页标题与正文段落。');
+renderPlaceholder(dstList, '中文译文会按对应段落显示在这里。');
+$('exportPageBtn').disabled = true;
+return;
+}
+pageItems.forEach((item) => {
+srcList.appendChild(makeBlock(item, 'src'));
+dstList.appendChild(makeBlock(item, 'dst'));
 });
 $('exportPageBtn').disabled = !pageItems.some((i) => i.translation);
 }
-function highlightCard(pid, scrollCard) {
-document.querySelectorAll('.para-card.active').forEach((el) => el.classList.remove('active'));
+function highlightPair(pid) {
+document.querySelectorAll('.sp-block.active').forEach((el) => el.classList.remove('active'));
 if (!pid) return;
-const card = document.querySelector('.para-card[data-pid="' + CSS.escape(pid) + '"]');
-if (card) {
-card.classList.add('active');
-if (scrollCard) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+['srcList', 'dstList'].forEach((listId) => {
+const block = findBlock(listId, pid);
+if (block) block.classList.add('active');
+});
 }
+function scrollBlockInPane(paneId, pid) {
+const pane = $(paneId);
+const listId = paneId === 'srcPane' ? 'srcList' : 'dstList';
+const block = findBlock(listId, pid);
+if (!pane || !block) return;
+const paneRect = pane.getBoundingClientRect();
+const blockRect = block.getBoundingClientRect();
+const top = pane.scrollTop + (blockRect.top - paneRect.top) - (pane.clientHeight - blockRect.height) / 2;
+pane.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+}
+function syncPaneScroll(sourcePane, targetPane) {
+if (!$('syncScrollToggle').checked || syncingScroll) return;
+const srcMax = sourcePane.scrollHeight - sourcePane.clientHeight;
+const dstMax = targetPane.scrollHeight - targetPane.clientHeight;
+if (srcMax <= 0 || dstMax <= 0) return;
+const ratio = sourcePane.scrollTop / srcMax;
+syncingScroll = true;
+targetPane.scrollTop = Math.round(dstMax * ratio);
+requestAnimationFrame(() => { syncingScroll = false; });
+}
+function setReadingScale(next) {
+readingScale = Math.min(1.4, Math.max(0.85, Math.round(next * 20) / 20));
+$('viewPage').style.setProperty('--reader-scale', String(readingScale));
+$('zoomResetBtn').textContent = Math.round(readingScale * 100) + '%';
+}
+function updateOnlyTransMode() {
+$('readerBody').classList.toggle('dst-only', $('onlyTransToggle').checked);
 }
 async function ensureTabContent(tabId) {
 let resp = await sendTab(tabId, { type: 'QY_SP_EXTRACT' });
@@ -94,19 +146,18 @@ currentTabId = tab ? tab.id : null;
 currentTabUrl = tab ? (tab.url || '') : '';
 currentTitle = tab ? (tab.title || currentTabUrl) : '无活动标签页';
 pageItems = [];
-$('paraList').innerHTML = '';
-$('exportPageBtn').disabled = true;
+renderPageList();
 $('pageTitle').textContent = currentTitle;
 const pdf = isPdfUrl(currentTabUrl);
 $('pdfBanner').hidden = !pdf;
 if (!tab || !isSupportedUrl(currentTabUrl)) {
 $('extractBtn').disabled = true;
 $('sceneBadge').textContent = pdf ? 'PDF 文档' : '不可用';
-$('pageStatus').textContent = pdf ? '请使用上方「精翻 / PDF」剪贴板桥接模式' : '当前页面不支持自动提取，可切换至「精翻 / PDF」手动粘贴翻译';
+$('pageStatus').textContent = pdf ? '请切换至「精翻 / PDF」使用剪贴板桥接' : '当前页面不支持自动提取，可切换至「精翻 / PDF」手动粘贴翻译';
 return;
 }
 $('extractBtn').disabled = false;
-$('pageStatus').textContent = '点击「对照翻译」提取并流式翻译当前页面';
+$('pageStatus').textContent = '点击「全文翻译」提取正文，左右双栏对照显示';
 const probe = await sendTab(currentTabId, { type: 'QY_GET_STATE' });
 if (probe && probe.ok && probe.state && probe.state.pageInfo) {
 detectedScene = probe.state.pageInfo.detectedScene || 'general';
@@ -119,7 +170,7 @@ async function runPageExtractAndTranslate() {
 if (!currentTabId) return;
 const session = ++loadSession;
 $('extractBtn').disabled = true;
-$('pageStatus').textContent = '正在提取页面段落…';
+$('pageStatus').textContent = '正在提取正文段落…';
 const extracted = await ensureTabContent(currentTabId);
 if (session !== loadSession) return;
 if (!extracted || !extracted.ok) {
@@ -130,6 +181,7 @@ return;
 currentTitle = extracted.title || currentTitle;
 detectedScene = extracted.detectedScene || 'general';
 $('pageTitle').textContent = currentTitle;
+$('pageTitle').title = currentTitle;
 $('sceneBadge').textContent = '识别：' + QY.sceneLabel(detectedScene);
 pageItems = (extracted.items || []).map((item) => ({
 pid: item.pid,
@@ -138,17 +190,19 @@ text: item.text,
 translation: item.existingTranslation || ''
 }));
 renderPageList();
+$('srcPane').scrollTop = 0;
+$('dstPane').scrollTop = 0;
 sendTab(currentTabId, { type: 'QY_SP_WATCH', enabled: true });
 const need = pageItems.filter((item) => !item.translation);
 if (!need.length) {
-$('pageStatus').textContent = pageItems.length ? '已同步 ' + pageItems.length + ' 段译文' : '页面暂无可翻译的外文段落';
+$('pageStatus').textContent = pageItems.length ? '已同步 ' + pageItems.length + ' 段译文' : '页面暂无可翻译的外文正文段落';
 $('extractBtn').disabled = false;
 return;
 }
 const chosenScene = $('pageScene').value === 'auto' ? detectedScene : $('pageScene').value;
 let done = pageItems.length - need.length;
 const total = pageItems.length;
-$('pageStatus').textContent = '正在翻译 ' + done + ' / ' + total;
+$('pageStatus').textContent = '正在翻译 ' + done + ' / ' + total + ' 段';
 const batchSize = 8;
 for (let i = 0; i < need.length; i += batchSize) {
 if (session !== loadSession) return;
@@ -163,14 +217,15 @@ if (session !== loadSession) return;
 if (resp && resp.ok && Array.isArray(resp.results)) {
 slice.forEach((item, k) => {
 item.translation = resp.results[k] || '';
-const card = document.querySelector('.para-card[data-pid="' + CSS.escape(item.pid) + '"] .para-dst');
-if (card && item.translation) {
-card.className = 'para-dst';
-card.textContent = item.translation;
+const block = findBlock('dstList', item.pid);
+if (block && item.translation) {
+block.classList.remove('pending');
+const dstText = block.querySelector('.dst-text');
+if (dstText) dstText.textContent = item.translation;
 }
 });
 done += slice.length;
-$('pageStatus').textContent = '正在翻译 ' + done + ' / ' + total;
+$('pageStatus').textContent = '正在翻译 ' + done + ' / ' + total + ' 段';
 $('exportPageBtn').disabled = false;
 } else {
 $('pageStatus').textContent = (resp && resp.error) || '部分段落翻译失败';
@@ -178,7 +233,7 @@ break;
 }
 }
 if (session === loadSession) {
-$('pageStatus').textContent = '已完成 ' + done + ' / ' + total + ' 段（点击卡片联动定位原文）';
+$('pageStatus').textContent = '已完成 ' + done + ' / ' + total + ' 段 · 点击左侧原文可定位网页';
 $('extractBtn').disabled = false;
 }
 }
@@ -260,6 +315,15 @@ $('extractBtn').addEventListener('click', runPageExtractAndTranslate);
 $('exportPageBtn').addEventListener('click', () => {
 exportMarkdown('qingyi-page-notes.md', currentTitle, pageItems.map((i) => ({ src: i.text, dst: i.translation })));
 });
+$('syncScrollToggle').addEventListener('change', () => {
+if ($('syncScrollToggle').checked) syncPaneScroll($('srcPane'), $('dstPane'));
+});
+$('onlyTransToggle').addEventListener('change', updateOnlyTransMode);
+$('zoomOutBtn').addEventListener('click', () => setReadingScale(readingScale - 0.05));
+$('zoomInBtn').addEventListener('click', () => setReadingScale(readingScale + 0.05));
+$('zoomResetBtn').addEventListener('click', () => setReadingScale(1));
+$('srcPane').addEventListener('scroll', () => syncPaneScroll($('srcPane'), $('dstPane')), { passive: true });
+$('dstPane').addEventListener('scroll', () => syncPaneScroll($('dstPane'), $('srcPane')), { passive: true });
 $('workTranslateBtn').addEventListener('click', runWorkbenchTranslate);
 $('pasteTranslateBtn').addEventListener('click', () => readClipboardAndTranslate(false));
 $('autoClipToggle').addEventListener('change', async () => {
@@ -289,7 +353,7 @@ exportMarkdown('qingyi-refine-note.md', '精翻对照笔记', [{ src: lastWorkRe
 });
 chrome.runtime.onMessage.addListener((msg, sender) => {
 if (msg && msg.type === 'QY_SP_ACTIVE_PID' && sender && sender.tab && sender.tab.id === currentTabId) {
-highlightCard(msg.pid, true);
+highlightPair(msg.pid);
 }
 });
 chrome.tabs.onActivated.addListener(() => syncActiveTab());
